@@ -183,7 +183,7 @@ private:
       if(m_rule_unsure)
          m_warning = "Server time rule is marked UNSURE; verify the offset manually";
       if(m_logger != NULL)
-         m_logger->Info(StringFormat("Server time rule manual: %s, base %s",
+         m_logger.Info(StringFormat("Server time rule manual: %s, base %s",
                                      RuleName(), OffsetToText(m_base_offset_hours)));
      }
 
@@ -215,8 +215,8 @@ private:
 
       if(m_logger != NULL)
         {
-         m_logger->Warn(m_warning);
-         m_logger->Debug("Time fallback: live_difference=" + IntegerToString((long)live_difference) +
+         m_logger.Warn(m_warning);
+         m_logger.Debug("Time fallback: live_difference=" + IntegerToString((long)live_difference) +
                          " seconds, tester=" + IntegerToString(tester ? 1 : 0));
         }
      }
@@ -235,7 +235,7 @@ private:
       if(copied < 200)
         {
          if(m_logger != NULL)
-            m_logger->Debug(StringFormat("Time detection skipped: only %d H1 bars for %s",
+            m_logger.Debug(StringFormat("Time detection skipped: only %d H1 bars for %s",
                                          copied, reference_symbol));
          ApplyLiveFallback();
          return;
@@ -263,7 +263,7 @@ private:
       if(samples < 3 || weeks_available < 3)
         {
          if(m_logger != NULL)
-            m_logger->Debug(StringFormat("Time detection skipped: samples=%d weeks=%d",
+            m_logger.Debug(StringFormat("Time detection skipped: samples=%d weeks=%d",
                                          samples, weeks_available));
          ApplyLiveFallback();
          return;
@@ -295,7 +295,7 @@ private:
       if(best_matches < 3 || best_matches * 100 < samples * 80)
         {
          if(m_logger != NULL)
-            m_logger->Debug(StringFormat("Time detection rejected: best=%d/%d", best_matches, samples));
+            m_logger.Debug(StringFormat("Time detection rejected: best=%d/%d", best_matches, samples));
          ApplyLiveFallback();
          return;
         }
@@ -330,14 +330,14 @@ private:
          m_base_offset_hours = (double)effective_last / (double)ASG_SECONDS_HOUR;
          m_warning = "History covers one season only; DST rule UNSURE, current offset used";
          if(m_logger != NULL)
-            m_logger->Warn(m_warning);
+            m_logger.Warn(m_warning);
          return;
         }
 
       m_rule = best_rule;
       if(m_logger != NULL)
         {
-         m_logger->Info(StringFormat("Server time detected: %s, base %s, %d/%d closes matched",
+         m_logger.Info(StringFormat("Server time detected: %s, base %s, %d/%d closes matched",
                                      RuleName(), OffsetToText(m_base_offset_hours),
                                      best_matches, samples));
         }

@@ -284,13 +284,13 @@ public:
             target = mapped_upper;
             resolved.override_applied = true;
             if(logger != NULL)
-               logger->Info(StringFormat("Symbol override applied: %s -> %s", chart_upper, target));
+               logger.Info(StringFormat("Symbol override applied: %s -> %s", chart_upper, target));
            }
          else
            {
             resolved.warning = "Symbol override not found; chart symbol used";
             if(logger != NULL)
-               logger->Warn(StringFormat("Symbol override %s not found; using %s", mapped_upper, chart_upper));
+               logger.Warn(StringFormat("Symbol override %s not found; using %s", mapped_upper, chart_upper));
            }
         }
 
@@ -299,7 +299,7 @@ public:
          resolved.error = "Symbol is not available at broker";
          resolved.broker_symbol = chart_upper;
          if(logger != NULL)
-            logger->Error(StringFormat("Symbol %s is not available at broker", target));
+            logger.Error(StringFormat("Symbol %s is not available at broker", target));
          return resolved;
         }
 
@@ -345,16 +345,16 @@ public:
          detected.valid = false;
          detected.error = "Symbol specification is incomplete";
          if(logger != NULL)
-            logger->Error(StringFormat("Symbol %s has incomplete specification", target));
+            logger.Error(StringFormat("Symbol %s has incomplete specification", target));
          return detected;
         }
 
       if(logger != NULL)
         {
-         logger->Info(StringFormat("Symbol %s -> %s [%s]", chart_upper, target,
+         logger.Info(StringFormat("Symbol %s -> %s [%s]", chart_upper, target,
                                    ClassName(detected.symbol_class)));
          if(StringLen(detected.warning) > 0)
-            logger->Warn(detected.warning);
+            logger.Warn(detected.warning);
         }
       return detected;
      }

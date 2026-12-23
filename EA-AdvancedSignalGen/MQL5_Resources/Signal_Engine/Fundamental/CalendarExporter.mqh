@@ -20,7 +20,7 @@ public:
       if(handle == INVALID_HANDLE)
         {
          if(logger != NULL)
-            logger->Warn(StringFormat("Calendar export failed, code %d", GetLastError()));
+            logger.Warn(StringFormat("Calendar export failed, code %d", GetLastError()));
          return 0;
         }
       datetime utc_now = TimeGMT();
@@ -74,7 +74,7 @@ public:
       FileFlush(handle);
       FileClose(handle);
       if(logger != NULL)
-         logger->Info(StringFormat("Calendar exported: %d event(s)", rows));
+         logger.Info(StringFormat("Calendar exported: %d event(s)", rows));
       return rows;
      }
   };

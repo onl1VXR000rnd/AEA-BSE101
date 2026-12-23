@@ -204,8 +204,8 @@ private:
         }
       evaluated.plan = plan;
 
-      m_market->GetResolved(evaluated.resolved);
-      m_market->GetContext(evaluated.symbol_context);
+      m_market.GetResolved(evaluated.resolved);
+      m_market.GetContext(evaluated.symbol_context);
       evaluated.macro_modifier = CMacroBias::Modifier(*Cal(), candidate.direction, m_style,
                                                       evaluated.resolved.canonical,
                                                       evaluated.symbol_context.symbol_class,
@@ -215,7 +215,7 @@ private:
                                                       plan.entry, plan.sl) : 0;
 
       SCostEstimate cost;
-      bool cost_ok = m_market->EstimateCost(plan.risk_distance, profile, m_style, cost);
+      bool cost_ok = m_market.EstimateCost(plan.risk_distance, profile, m_style, cost);
       double cost_r = cost_ok ? cost.total_cost_r : 0.0;
       double max_cost_r = rules.max_cost_r[m_style];
       bool cost_passes = (cost_ok && cost.passes);
@@ -614,7 +614,7 @@ private:
       SS1Rules s1 = CStrategyPresets::S1(profile);
 
       bool news_risk = false;
-      bool news_blocked = Cal()->IsBlocked(profile, m_style, m_context.utc_time, news_risk);
+      bool news_blocked = Cal().IsBlocked(profile, m_style, m_context.utc_time, news_risk);
 
       if(state.regime == ASG_REGIME_SHOCK)
         {
@@ -666,8 +666,8 @@ public:
       m_market = market;
       m_logger = logger;
       m_config = config;
-      m_style = (market != NULL) ? market->Style() : config.default_style;
-      m_active_profile = (market != NULL) ? market->Profile() : config.default_profile;
+      m_style = (market != NULL) ? market.Style() : config.default_style;
+      m_active_profile = (market != NULL) ? market.Profile() : config.default_profile;
       m_registry.Init(ASG_SIGNAL_HISTORY_LIMIT);
       m_regime.Reset();
       if(m_external_calendar == NULL)
@@ -797,10 +797,10 @@ public:
         {
          SResolvedSymbol resolved;
          SSymbolContext symbol_context;
-         m_market->GetResolved(resolved);
-         m_market->GetContext(symbol_context);
+         m_market.GetResolved(resolved);
+         m_market.GetContext(symbol_context);
          int offset_seconds = (int)((long)TimeTradeServer() - (long)TimeGMT());
-         m_news_available = Cal()->Refresh(resolved.canonical, symbol_context.symbol_class,
+         m_news_available = Cal().Refresh(resolved.canonical, symbol_context.symbol_class,
                                                m_context.utc_time, offset_seconds, false);
         }
       m_last_bar_time = bar_time;

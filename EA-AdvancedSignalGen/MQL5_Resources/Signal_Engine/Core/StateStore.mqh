@@ -56,7 +56,7 @@ public:
       if(handle == INVALID_HANDLE)
         {
          if(logger != NULL)
-            logger->Warn("State file could not be opened; defaults applied");
+            logger.Warn("State file could not be opened; defaults applied");
          return false;
         }
 
@@ -125,9 +125,9 @@ public:
          if(logger != NULL)
            {
             if(!has_version)
-               logger->Warn("State file has no version; defaults applied");
+               logger.Warn("State file has no version; defaults applied");
             else
-               logger->Warn(StringFormat("Unknown state version %d; defaults applied", version));
+               logger.Warn(StringFormat("Unknown state version %d; defaults applied", version));
            }
          if(restore_defaults_on_invalid)
             state = defaults;
@@ -147,7 +147,7 @@ public:
       if(handle == INVALID_HANDLE)
         {
          if(logger != NULL)
-            logger->Warn(StringFormat("State file could not be written, code %d", GetLastError()));
+            logger.Warn(StringFormat("State file could not be written, code %d", GetLastError()));
          return false;
         }
 
@@ -170,7 +170,7 @@ public:
       FileFlush(handle);
       FileClose(handle);
       if(logger != NULL)
-         logger->Debug("State saved");
+         logger.Debug("State saved");
       return true;
      }
   };

@@ -84,7 +84,7 @@ private:
            }
          if(m_markets[i] != NULL)
            {
-            m_markets[i]->Deinit();
+            m_markets[i].Deinit();
             delete m_markets[i];
             m_markets[i] = NULL;
            }
@@ -106,7 +106,7 @@ private:
            {
             m_owner = false;
             if(m_logger != NULL)
-               m_logger->Warn("Scanner: another chart owns the scanner; " +
+               m_logger.Warn("Scanner: another chart owns the scanner; " +
                               IntegerToString(owner) + " is active");
             return false;
            }
@@ -206,7 +206,7 @@ private:
          m_rows[index] = row;
          return;
         }
-      const CSignalContext *ctx = m_engines[index]->Context();
+      const CSignalContext *ctx = m_engines[index].Context();
       string bias_text = "UNCERTAIN";
       if(ctx != NULL)
         {
@@ -225,10 +225,10 @@ private:
         }
       row.bias = bias_text;
       row.momentum = momentum_text;
-      SDataReadiness readiness = m_markets[index]->CheckReadiness();
+      SDataReadiness readiness = m_markets[index].CheckReadiness();
       row.ready = readiness.ready;
       SProfileEvaluation evaluation;
-      if(m_engines[index]->LatestActive(evaluation))
+      if(m_engines[index].LatestActive(evaluation))
         {
          row.score = evaluation.score.score;
          if(evaluation.has_signal)
@@ -400,14 +400,14 @@ public:
       for(int i = 0; i < m_count; i++)
         {
          if(m_markets[i] != NULL)
-            m_markets[i]->SetStyle(m_style, m_profile);
+            m_markets[i].SetStyle(m_style, m_profile);
          if(m_engines[i] != NULL)
            {
-            m_engines[i]->SetStyle(m_style);
-            m_engines[i]->SetProfile(m_profile);
-            m_engines[i]->SetStrategy(m_strategy);
-            m_engines[i]->SetSmcEnabled(m_smc_enabled);
-            m_engines[i]->SetFilterFlags(m_filter_flags);
+            m_engines[i].SetStyle(m_style);
+            m_engines[i].SetProfile(m_profile);
+            m_engines[i].SetStrategy(m_strategy);
+            m_engines[i].SetSmcEnabled(m_smc_enabled);
+            m_engines[i].SetFilterFlags(m_filter_flags);
            }
         }
       if(m_enabled && m_owner)
@@ -493,8 +493,8 @@ public:
                market.GetContext(symbol_context);
                STimeSnapshot time_snapshot;
                market.GetTimeSnapshot(time_snapshot);
-               m_calendar.Refresh(StringLen(engine->Context()->symbol) > 0 ?
-                                  engine->Context()->symbol : m_requested[index],
+               m_calendar.Refresh(StringLen(engine.Context().symbol) > 0 ?
+                                  engine.Context().symbol : m_requested[index],
                                   symbol_context.symbol_class, time_snapshot.utc_time,
                                   time_snapshot.offset_seconds_now, false);
                engine.OnClosedBar();

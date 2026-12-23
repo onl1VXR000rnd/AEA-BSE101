@@ -125,7 +125,7 @@ public:
       return WriteLine(file_name, header, line);
      }
 
-   static bool             ExportMetrics(const SScorecard &scorecard, const string symbol,
+   static bool             ExportMetrics(const CScorecard &scorecard, const string symbol,
                                          const ENUM_TIMEFRAMES timeframe)
      {
       string header = "scope,profile,count,win_pct,pf,expectancy_r,tp2_expectancy_r,max_dd_r,"
@@ -170,7 +170,7 @@ public:
              IntegerToString(metrics.weak_last50 ? 1 : 0);
      }
 
-   static double           TesterValue(const SScorecard &scorecard, const ENUM_ASG_PROFILE profile)
+   static double           TesterValue(const CScorecard &scorecard, const ENUM_ASG_PROFILE profile)
      {
       SScoreMetrics metrics;
       scorecard.ByProfile(profile, metrics);

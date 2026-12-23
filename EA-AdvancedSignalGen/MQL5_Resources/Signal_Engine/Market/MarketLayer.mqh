@@ -57,7 +57,7 @@ private:
          if(context.error != m_last_tick_error)
            {
             if(m_logger != NULL)
-               m_logger->Warn(StringFormat("Market data warning: %s", context.error));
+               m_logger.Warn(StringFormat("Market data warning: %s", context.error));
             m_last_tick_error = context.error;
            }
         }
@@ -121,7 +121,7 @@ public:
         {
          m_init_error = m_resolved.error;
          if(m_logger != NULL)
-            m_logger->Error("Market layer failed to resolve symbol: " + m_init_error);
+            m_logger.Error("Market layer failed to resolve symbol: " + m_init_error);
          return false;
         }
 
@@ -134,7 +134,7 @@ public:
 
       m_cost_model.Init(m_resolved, config.commission_per_lot, config.slippage_points, logger);
       if(StringLen(m_cost_model.Warning()) > 0 && m_logger != NULL)
-         m_logger->Debug("Cost model warning: " + m_cost_model.Warning());
+         m_logger.Debug("Cost model warning: " + m_cost_model.Warning());
 
       m_initialized = true;
       m_new_bar = false;
@@ -266,7 +266,7 @@ public:
            {
             m_new_bar = true;
             if(m_logger != NULL)
-               m_logger->Debug("New bar on " + m_resolved.broker_symbol + " " +
+               m_logger.Debug("New bar on " + m_resolved.broker_symbol + " " +
                                EnumToString(m_chart_tf));
             UpdateIndicatorValues();
            }

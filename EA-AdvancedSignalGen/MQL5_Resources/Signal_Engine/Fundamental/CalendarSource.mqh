@@ -220,7 +220,14 @@ public:
 
    int                     EventCount(void) const { return ArraySize(m_events); }
 
-   const SCalendarEvent   *Events(void) const { return m_events; }
+   int                     CopyEvents(SCalendarEvent &out[]) const
+     {
+      int count = ArraySize(m_events);
+      ArrayResize(out, count);
+      for(int i = 0; i < count; i++)
+         out[i] = m_events[i];
+      return count;
+     }
 
    bool                    IsBlocked(const ENUM_ASG_PROFILE profile, const ENUM_ASG_STYLE style,
                                      const datetime utc_now, bool &news_risk) const

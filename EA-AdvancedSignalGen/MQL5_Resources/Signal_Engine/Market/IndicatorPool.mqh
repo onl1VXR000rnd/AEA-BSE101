@@ -97,7 +97,7 @@ private:
       m_slots[count].failure_count = 0;
 
       if(handle == INVALID_HANDLE && m_logger != NULL)
-         m_logger->Error(StringFormat("Indicator handle failed: %s, code %d",
+         m_logger.Error(StringFormat("Indicator handle failed: %s, code %d",
                                       key, GetLastError()));
       return handle;
      }
@@ -129,7 +129,7 @@ private:
          m_failure_count++;
          if(m_slots[slot_index].last_error != error_code && m_logger != NULL)
            {
-            m_logger->Warn(StringFormat("CopyBuffer failed, code %d (%s)", error_code, key));
+            m_logger.Warn(StringFormat("CopyBuffer failed, code %d (%s)", error_code, key));
             m_slots[slot_index].last_error = error_code;
            }
          value = 0.0;
@@ -186,7 +186,7 @@ public:
          m_failure_count++;
          if(m_slots[slot_index].last_error != error_code && m_logger != NULL)
            {
-            m_logger->Warn(StringFormat("CopyBuffer series failed, code %d (%s)", error_code, key));
+            m_logger.Warn(StringFormat("CopyBuffer series failed, code %d (%s)", error_code, key));
             m_slots[slot_index].last_error = error_code;
            }
          return false;

@@ -191,7 +191,7 @@ private:
    void                    LogInfo(const string message)
      {
       if(m_logger != NULL)
-         m_logger->Info(message);
+         m_logger.Info(message);
      }
 
    bool                    CheckFitZoom(const int zoom_index)
@@ -603,7 +603,7 @@ private:
          string text = "";
          color text_color = CTheme::TextDim();
          SLogEntry entry;
-         if(m_logger != NULL && m_logger->GetRecentVisible(i, entry))
+         if(m_logger != NULL && m_logger.GetRecentVisible(i, entry))
            {
             text = CHudTabs::FitText(CHudTabs::HHMM(entry.time_local) + " " + entry.message, chars);
             text_color = CTheme::LogLevelColor(entry.level);
@@ -1003,7 +1003,7 @@ public:
                                CTheme::Risk());
          ChartRedraw(m_chart_id);
          if(m_logger != NULL)
-            m_logger->Warn("Invalid risk percent input: " + raw);
+            m_logger.Warn("Invalid risk percent input: " + raw);
          return;
         }
 
@@ -1013,7 +1013,7 @@ public:
       m_state.risk_custom = true;
       Persist();
       if(m_logger != NULL)
-         m_logger->Info("Risk percent set to " + DoubleToString(m_state.risk_percent, 2) + "%");
+         m_logger.Info("Risk percent set to " + DoubleToString(m_state.risk_percent, 2) + "%");
       Rebuild();
      }
 
@@ -1342,7 +1342,7 @@ public:
          string text = "";
          color text_color = CTheme::TextDim();
          SLogEntry entry;
-         if(m_logger != NULL && m_logger->GetRecentVisible(i, entry))
+         if(m_logger != NULL && m_logger.GetRecentVisible(i, entry))
            {
             text = CHudTabs::FitText(CHudTabs::HHMM(entry.time_local) + " " + entry.message, chars);
             text_color = CTheme::LogLevelColor(entry.level);

@@ -297,12 +297,12 @@ private:
          return;
       bool blocked = false;
       CCalendarSource *calendar = m_signal_engine.Calendar();
-      if(calendar != NULL && calendar->Available())
+      if(calendar != NULL && calendar.Available())
         {
          STimeSnapshot time_snapshot;
          m_market.GetTimeSnapshot(time_snapshot);
          bool news_risk = false;
-         blocked = calendar->IsBlocked(m_state.profile, m_state.style, time_snapshot.utc_time, news_risk);
+         blocked = calendar.IsBlocked(m_state.profile, m_state.style, time_snapshot.utc_time, news_risk);
         }
       if(m_engine_state == ASG_ENGINE_RUNNING && blocked)
         {
@@ -456,7 +456,7 @@ public:
    void                    AlertSignal(const SSignal &signal)
      {
       string dir = (signal.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
-      string id_text = m_signal_engine.Registry()->FormatId(signal.id);
+      string id_text = m_signal_engine.Registry().FormatId(signal.id);
       string message = StringFormat("%s #%s %s %s %s %d | E %s SL %s TP1 %s TP2 %s",
                                     dir, id_text, signal.symbol,
                                     CHudTabs::TimeframeText(signal.timeframe),
@@ -505,7 +505,7 @@ public:
       STimeSnapshot time_snapshot;
       m_market.GetTimeSnapshot(time_snapshot);
       CCalendarSource *calendar = m_signal_engine.Calendar();
-      calendar->Refresh((StringLen(resolved.canonical) > 0) ? resolved.canonical : _Symbol,
+      calendar.Refresh((StringLen(resolved.canonical) > 0) ? resolved.canonical : _Symbol,
                         context.symbol_class, time_snapshot.utc_time,
                         time_snapshot.offset_seconds_now, false);
       m_hud_calendar_refresh = now_local;
@@ -537,7 +537,7 @@ public:
       snapshot.news_line_count = 0;
       snapshot.macro_line_count = 0;
       CCalendarSource *calendar = m_signal_engine.Calendar();
-      if(!calendar->Available())
+      if(!calendar.Available())
         {
          snapshot.macro_lines[0] = "MACRO: calendar unavailable";
          snapshot.macro_line_count = 1;
@@ -559,8 +559,8 @@ public:
                                              CStylePresets::Name(m_state.style));
       snapshot.macro_line_count = 3;
 
-      const SCalendarEvent *events = calendar->Events();
-      int total = ArraySize(events);
+      SCalendarEvent events[];
+      int total = calendar.CopyEvents(events);
       bool used[];
       ArrayResize(used, total);
       ArrayInitialize(used, 0);
@@ -613,7 +613,7 @@ public:
       else if(record.close_status == ASG_SIGNAL_TIME_STOP)
          status = "TIME STOP";
       string dir = (record.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
-      string id_text = m_signal_engine.Registry()->FormatId(record.id);
+      string id_text = m_signal_engine.Registry().FormatId(record.id);
       string message = StringFormat("%s %s #%s %s %s | TP1 %+.2fR TP2 %+.2fR",
                                     status, dir, id_text, record.symbol,
                                     CHudTabs::TimeframeText(record.timeframe),
@@ -725,7 +725,7 @@ public:
          CReportExporter::AppendClosed(closed[i]);
          if(closed[i].id != 0 &&
             (closed[i].origin == ASG_ORIGIN_LIVE || closed[i].origin == ASG_ORIGIN_PARALLEL))
-            m_signal_engine.Registry()->MarkResult(closed[i].id, closed[i].close_status,
+            m_signal_engine.Registry().MarkResult(closed[i].id, closed[i].close_status,
                                                    closed[i].result_tp1_r, closed[i].result_tp2_r,
                                                    closed[i].mfe_r, closed[i].mae_r);
          AlertExit(closed[i]);

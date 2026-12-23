@@ -54,7 +54,7 @@ private:
         {
          m_warning = "Deal history unavailable; commission set to 0";
          if(m_logger != NULL)
-            m_logger->Warn(m_warning);
+            m_logger.Warn(m_warning);
          return;
         }
 
@@ -147,7 +147,7 @@ private:
         {
          m_warning = "Commission not detected; set InpCommissionPerLot manually";
          if(m_logger != NULL)
-            m_logger->Warn(m_warning);
+            m_logger.Warn(m_warning);
          return;
         }
 
@@ -158,7 +158,7 @@ private:
          m_commission_per_lot = (samples[sample_count / 2 - 1] + samples[sample_count / 2]) * 0.5;
       m_commission_known = true;
       if(m_logger != NULL)
-         m_logger->Info(StringFormat("Commission detected: %.2f per lot (%d closed positions)",
+         m_logger.Info(StringFormat("Commission detected: %.2f per lot (%d closed positions)",
                                      m_commission_per_lot, sample_count));
      }
 
@@ -204,13 +204,13 @@ public:
          m_commission_per_lot = manual_commission;
          m_commission_known = true;
          if(m_logger != NULL)
-            m_logger->Info(StringFormat("Commission manual: %.2f per lot", m_commission_per_lot));
+            m_logger.Info(StringFormat("Commission manual: %.2f per lot", m_commission_per_lot));
         }
 
       if(m_tick_value <= 0.0)
          m_warning = "Tick value unavailable; cost model disabled";
       if(!m_initialized && m_logger != NULL)
-         m_logger->Warn("Cost model is not available for " + m_symbol);
+         m_logger.Warn("Cost model is not available for " + m_symbol);
       return m_initialized;
      }
 

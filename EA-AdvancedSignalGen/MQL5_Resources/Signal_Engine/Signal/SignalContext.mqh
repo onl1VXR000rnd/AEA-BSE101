@@ -178,24 +178,24 @@ public:
    bool                    Build(CMarketLayer *market)
      {
       Clear();
-      if(market == NULL || !market->IsInitialized())
+      if(market == NULL || !market.IsInitialized())
         {
          error = "Market layer is not initialized";
          return false;
         }
-      CIndicatorPool *pool = market->Indicators();
-      if(pool == NULL || !market->IsIndicatorsReady())
+      CIndicatorPool *pool = market.Indicators();
+      if(pool == NULL || !market.IsIndicatorsReady())
         {
          error = "Indicators are not ready";
          return false;
         }
 
       SResolvedSymbol resolved;
-      market->GetResolved(resolved);
+      market.GetResolved(resolved);
       SSymbolContext symbol_context;
-      market->GetContext(symbol_context);
+      market.GetContext(symbol_context);
       STimeSnapshot time_snapshot;
-      market->GetTimeSnapshot(time_snapshot);
+      market.GetTimeSnapshot(time_snapshot);
       if(!resolved.valid || !symbol_context.valid)
         {
          error = "Symbol context is not valid";
@@ -205,8 +205,8 @@ public:
       symbol         = resolved.broker_symbol;
       canonical      = resolved.canonical;
       symbol_class   = symbol_context.symbol_class;
-      signal_tf      = market->ChartTimeframe();
-      bias_tf        = market->BiasTimeframe();
+      signal_tf      = market.ChartTimeframe();
+      bias_tf        = market.BiasTimeframe();
       server_time    = time_snapshot.server_time;
       utc_time       = time_snapshot.utc_time;
       session        = time_snapshot.session;
@@ -239,23 +239,23 @@ public:
       bias_short_history = (bias_history < 250);
 
       int series_count = copied + 1;
-      if(!pool->ReadEmaSeries(symbol, signal_tf, 20, 0, series_count, ema20_series))
+      if(!pool.ReadEmaSeries(symbol, signal_tf, 20, 0, series_count, ema20_series))
         {
          error = "EMA20 series unavailable";
          return false;
         }
-      if(!pool->ReadEmaSeries(symbol, signal_tf, 50, 0, series_count, ema50_series))
+      if(!pool.ReadEmaSeries(symbol, signal_tf, 50, 0, series_count, ema50_series))
         {
          error = "EMA50 series unavailable";
          return false;
         }
-      if(!pool->ReadAtrSeries(symbol, signal_tf, 14, 0, series_count, atr_series))
+      if(!pool.ReadAtrSeries(symbol, signal_tf, 14, 0, series_count, atr_series))
         {
          error = "ATR series unavailable";
          return false;
         }
       int adx_count = 20;
-      if(!pool->ReadAdxSeries(symbol, signal_tf, 14, 0, adx_count, adx_series))
+      if(!pool.ReadAdxSeries(symbol, signal_tf, 14, 0, adx_count, adx_series))
         {
          error = "ADX series unavailable";
          return false;
@@ -297,7 +297,7 @@ public:
       adx = adx_series[adx_count - 2];
       adx_prev_3 = adx_series[adx_count - 5];
       double adx_bias_value = 0.0;
-      if(pool->ReadAdx(symbol, bias_tf, 14, 1, adx_bias_value))
+      if(pool.ReadAdx(symbol, bias_tf, 14, 1, adx_bias_value))
          adx_bias = adx_bias_value;
       adx_max_10 = adx;
       for(int j = 2; j <= 10; j++)
@@ -321,8 +321,8 @@ public:
         }
       else if(bias_short_history)
         {
-         if(!pool->ReadEma(symbol, bias_tf, 20, 1, bias_ema50_value) ||
-            !pool->ReadEma(symbol, bias_tf, 50, 1, bias_ema200_value))
+         if(!pool.ReadEma(symbol, bias_tf, 20, 1, bias_ema50_value) ||
+            !pool.ReadEma(symbol, bias_tf, 50, 1, bias_ema200_value))
            {
             error = "Bias EMAs unavailable";
             return false;
@@ -338,8 +338,8 @@ public:
         }
       else
         {
-         if(!pool->ReadEma(symbol, bias_tf, 50, 1, bias_ema50_value) ||
-            !pool->ReadEma(symbol, bias_tf, 200, 1, bias_ema200_value))
+         if(!pool.ReadEma(symbol, bias_tf, 50, 1, bias_ema50_value) ||
+            !pool.ReadEma(symbol, bias_tf, 200, 1, bias_ema200_value))
            {
             error = "Bias EMAs unavailable";
             return false;
@@ -365,17 +365,17 @@ public:
       double mid_six = 0.0;
       double upper_six = 0.0;
       double lower_six = 0.0;
-      if(pool->ReadRsi(symbol, signal_tf, 14, 1, rsi_now) &&
-         pool->ReadRsi(symbol, signal_tf, 14, 2, rsi_before) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 1, mid_now) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 1, upper_now) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 1, lower_now) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 2, mid_before) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 2, upper_before) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 2, lower_before) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 6, mid_six) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 6, upper_six) &&
-         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 6, lower_six))
+      if(pool.ReadRsi(symbol, signal_tf, 14, 1, rsi_now) &&
+         pool.ReadRsi(symbol, signal_tf, 14, 2, rsi_before) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 0, 1, mid_now) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 1, 1, upper_now) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 2, 1, lower_now) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 0, 2, mid_before) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 1, 2, upper_before) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 2, 2, lower_before) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 0, 6, mid_six) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 1, 6, upper_six) &&
+         pool.ReadBands(symbol, signal_tf, 20, 2.0, 2, 6, lower_six))
         {
          rsi = rsi_now;
          rsi_prev = rsi_before;

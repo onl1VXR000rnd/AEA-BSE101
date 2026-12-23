@@ -35,8 +35,8 @@ public:
      {
       if(half_life_hours <= 0.0 || !source.Available())
          return 0.0;
-      const SCalendarEvent *events = source.Events();
-      int total = ArraySize(events);
+      SCalendarEvent events[];
+      int total = source.CopyEvents(events);
       double score = 0.0;
       for(int i = 0; i < total; i++)
         {
