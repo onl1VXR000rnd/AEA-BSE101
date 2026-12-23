@@ -18,6 +18,8 @@
 #include "../UI/Theme.mqh"
 #include "../UI/UiScaler.mqh"
 #include "../UI/HudPanel.mqh"
+#include "../Signal/SignalEngine.mqh"
+#include "../Presentation/ChartRenderer.mqh"
 
 class CEngine : public IHudHost
   {
@@ -28,6 +30,8 @@ private:
    CLogger                 m_logger;
    CMarketLayer            m_market;
    CHudPanel               m_hud;
+   CSignalEngine           m_signal_engine;
+   CChartRenderer          m_chart_renderer;
 
    bool                    m_initialized;
    bool                    m_market_ok;
@@ -114,8 +118,8 @@ private:
         }
       else if(state == ASG_ENGINE_RUNNING)
         {
-         m_status_headline = "MARKET LAYER READY";
-         m_status_detail = "Signal core arrives in Part 04. Market data and controls are live.";
+         m_status_headline = "SIGNAL ENGINE LIVE";
+         m_status_detail = "S1 Trend Pullback | STANDARD / ADAPTIVE / AGGRESSIVE";
         }
       else if(state == ASG_ENGINE_DATA_WAIT)
         {
@@ -311,6 +315,12 @@ public:
       if(!m_market_ok)
          SetEngineState(ASG_ENGINE_ERROR, m_error_message);
 
+      m_signal_engine.Init(GetPointer(m_market), GetPointer(m_logger), m_config);
+      m_signal_engine.SetStyle(m_state.style);
+      m_signal_engine.SetProfile(m_state.profile);
+      m_chart_renderer.Init(ChartID(), (!m_tester || m_visual));
+      m_chart_renderer.SetDensity(m_config.label_density);
+
       m_hud_enabled = (!m_tester || m_visual);
       if(m_hud_enabled)
          m_hud.Init((int)ChartID(), GetPointer(this), m_state, GetPointer(m_logger));
@@ -339,6 +349,8 @@ public:
       m_logger.Info("Engine stopped (reason " + IntegerToString(reason) + ")");
       if(m_hud_enabled)
          m_hud.Deinit();
+      m_chart_renderer.Deinit();
+      m_signal_engine.Deinit();
       m_market.Deinit();
       EventKillTimer();
       m_logger.Deinit();
@@ -348,6 +360,27 @@ public:
    double                  OnTester(void)
      {
       return 0.0;
+     }
+
+   void                    ProcessSignalBar(void)
+     {
+      if(!m_market.IsNewBar())
+         return;
+      m_market.ConsumeNewBar();
+      if(m_engine_state != ASG_ENGINE_RUNNING)
+         return;
+      int emitted = m_signal_engine.OnClosedBar();
+      SProfileEvaluation state;
+      for(int p = 0; p < ASG_PROFILE_COUNT; p++)
+        {
+         ENUM_ASG_PROFILE profile = (ENUM_ASG_PROFILE)p;
+         if(!m_signal_engine.Latest(profile, state))
+            continue;
+         m_chart_renderer.DrawSignal(state.signal, state.signal.atr);
+        }
+      if(emitted > 0)
+         m_logger.Info(StringFormat("Signal bar complete: %d new signal(s)", emitted));
+      m_status_detail = m_signal_engine.LatestSummary(m_state.profile);
      }
 
    void                    OnTick(void)
@@ -363,6 +396,7 @@ public:
       if(m_engine_state == ASG_ENGINE_WARMING_UP)
          CheckWarmup();
       UpdateDataWaitState();
+      ProcessSignalBar();
       UpdateHudThrottled(m_tester || m_visual);
      }
 
@@ -374,6 +408,7 @@ public:
       if(m_engine_state == ASG_ENGINE_WARMING_UP)
          CheckWarmup();
       UpdateDataWaitState();
+      ProcessSignalBar();
       UpdateHudThrottled(false);
      }
 
@@ -425,6 +460,8 @@ public:
       m_state = state;
       NormalizeState();
       m_market.SetStyle(m_state.style, m_state.profile);
+      m_signal_engine.SetStyle(m_state.style);
+      m_signal_engine.SetProfile(m_state.profile);
       if(m_hud_enabled)
          m_hud.SyncState(m_state);
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));

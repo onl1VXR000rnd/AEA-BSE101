@@ -99,6 +99,8 @@
 #define ASG_TAG_LOW_SAMPLE            0x0100
 #define ASG_TAG_WEAK_LAST_50          0x0200
 #define ASG_TAG_EXPERIMENTAL          0x0400
+#define ASG_TAG_LATE                  0x0800
+#define ASG_SIGNAL_HISTORY_LIMIT      300
 
 // Virtual key codes used by the HUD keyboard handler.
 #define ASG_VK_ESCAPE                 0x1B

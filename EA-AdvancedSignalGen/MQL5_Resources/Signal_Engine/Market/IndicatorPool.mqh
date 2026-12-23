@@ -155,6 +155,67 @@ public:
       ArrayResize(m_slots, 0);
      }
 
+   int                     HandleOf(const ENUM_ASG_INDICATOR kind, const string symbol,
+                                    const ENUM_TIMEFRAMES timeframe, const int period,
+                                    const int aux1, const int aux2, const int aux3)
+     {
+      return GetOrCreate(kind, symbol, timeframe, period, aux1, aux2, aux3);
+     }
+
+   bool                    ReadSeries(const ENUM_ASG_INDICATOR kind, const string symbol,
+                                      const ENUM_TIMEFRAMES timeframe, const int period,
+                                      const int aux1, const int aux2, const int aux3,
+                                      const int buffer_index, const int start, const int count,
+                                      double &values[])
+     {
+      string key = BuildKey(kind, symbol, timeframe, period, aux1, aux2, aux3);
+      int slot_index = FindSlot(key);
+      int handle = (slot_index >= 0) ? m_slots[slot_index].handle :
+                    GetOrCreate(kind, symbol, timeframe, period, aux1, aux2, aux3);
+      slot_index = FindSlot(key);
+      if(handle == INVALID_HANDLE || slot_index < 0 || count <= 0)
+         return false;
+
+      ResetLastError();
+      int copied = CopyBuffer(handle, buffer_index, start, count, values);
+      m_slots[slot_index].read_count++;
+      if(copied != count)
+        {
+         int error_code = GetLastError();
+         m_slots[slot_index].failure_count++;
+         m_failure_count++;
+         if(m_slots[slot_index].last_error != error_code && m_logger != NULL)
+           {
+            m_logger->Warn(StringFormat("CopyBuffer series failed, code %d (%s)", error_code, key));
+            m_slots[slot_index].last_error = error_code;
+           }
+         return false;
+        }
+      m_slots[slot_index].last_error = 0;
+      return true;
+     }
+
+   bool                    ReadEmaSeries(const string symbol, const ENUM_TIMEFRAMES timeframe,
+                                         const int period, const int start, const int count,
+                                         double &values[])
+     {
+      return ReadSeries(ASG_IND_EMA, symbol, timeframe, period, 0, 0, 0, 0, start, count, values);
+     }
+
+   bool                    ReadAtrSeries(const string symbol, const ENUM_TIMEFRAMES timeframe,
+                                         const int period, const int start, const int count,
+                                         double &values[])
+     {
+      return ReadSeries(ASG_IND_ATR, symbol, timeframe, period, 0, 0, 0, 0, start, count, values);
+     }
+
+   bool                    ReadAdxSeries(const string symbol, const ENUM_TIMEFRAMES timeframe,
+                                         const int period, const int start, const int count,
+                                         double &values[])
+     {
+      return ReadSeries(ASG_IND_ADX, symbol, timeframe, period, 0, 0, 0, 0, start, count, values);
+     }
+
    bool                    ReadEma(const string symbol, const ENUM_TIMEFRAMES timeframe,
                                    const int period, const int shift, double &value)
      {

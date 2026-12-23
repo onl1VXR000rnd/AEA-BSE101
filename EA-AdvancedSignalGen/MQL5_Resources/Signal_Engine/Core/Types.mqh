@@ -212,6 +212,8 @@ struct SSignal
    double                  sl;
    double                  tp1;
    double                  tp2;
+   double                  rr_tp1;
+   double                  rr_tp2;
    double                  atr;
    double                  spread;
    double                  cost_r;
@@ -227,6 +229,8 @@ struct SSignal
    ENUM_ASG_REGIME         regime;
    ENUM_ASG_SESSION        session;
    int                     tags;
+   datetime                pullback_token;
+   ENUM_ASG_ENTRY_STATE    entry_state;
    ENUM_ASG_ORIGIN         origin;
    ENUM_ASG_REJECT_REASON  reject_reason;
    ENUM_ASG_SIGNAL_STATUS  status;

@@ -31,6 +31,7 @@ private:
    ENUM_ASG_PROFILE        m_profile;
    bool                    m_initialized;
    bool                    m_indicators_ready;
+   bool                    m_new_bar;
    bool                    m_atr_valid;
    bool                    m_adx_valid;
    double                  m_atr;
@@ -136,6 +137,7 @@ public:
          m_logger->Debug("Cost model warning: " + m_cost_model.Warning());
 
       m_initialized = true;
+      m_new_bar = false;
       RefreshMarket();
       return true;
      }
@@ -172,6 +174,18 @@ public:
    bool                    AdxValid(void) const      { return m_adx_valid; }
    double                  Atr(void) const           { return m_atr; }
    double                  Adx(void) const           { return m_adx; }
+   bool                    IsNewBar(void) const      { return m_new_bar; }
+   void                    ConsumeNewBar(void)       { m_new_bar = false; }
+   string                  BrokerSymbol(void) const  { return m_resolved.broker_symbol; }
+   CIndicatorPool         *Indicators(void)          { return &m_indicator_pool; }
+
+   bool                    EstimateCost(const double sl_distance_price, const ENUM_ASG_PROFILE profile,
+                                        const ENUM_ASG_STYLE style, SCostEstimate &estimate) const
+     {
+      if(!m_initialized || !m_cost_model.IsInitialized())
+         return false;
+      return m_cost_model.Estimate(sl_distance_price, profile, style, estimate);
+     }
 
    void                    GetResolved(SResolvedSymbol &resolved) const
      {
@@ -250,6 +264,7 @@ public:
          bool new_bar = m_bar_detector.IsNewBar(m_resolved.broker_symbol, m_chart_tf);
          if(new_bar)
            {
+            m_new_bar = true;
             if(m_logger != NULL)
                m_logger->Debug("New bar on " + m_resolved.broker_symbol + " " +
                                EnumToString(m_chart_tf));
