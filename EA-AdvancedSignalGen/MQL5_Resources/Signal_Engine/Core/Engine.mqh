@@ -20,6 +20,11 @@
 #include "../UI/HudPanel.mqh"
 #include "../Signal/SignalEngine.mqh"
 #include "../Presentation/ChartRenderer.mqh"
+#include "../Tracking/VirtualTracker.mqh"
+#include "../Tracking/Scorecard.mqh"
+#include "../Tracking/ReportExporter.mqh"
+#include "../Fundamental/CalendarExporter.mqh"
+#include "../UI/IndicatorOverlay.mqh"
 
 class CEngine : public IHudHost
   {
@@ -32,6 +37,9 @@ private:
    CHudPanel               m_hud;
    CSignalEngine           m_signal_engine;
    CChartRenderer          m_chart_renderer;
+   CVirtualTracker         m_tracker;
+   CScorecard              m_scorecard;
+   CIndicatorOverlay       m_overlay;
 
    bool                    m_initialized;
    bool                    m_market_ok;
@@ -53,6 +61,8 @@ private:
       m_defaults.strategy = m_config.default_strategy;
       m_defaults.style = m_config.default_style;
       m_defaults.smc_enabled = m_config.smc_enabled;
+      m_defaults.filter_flags = ASG_FILTER_DEFAULT_MASK;
+      m_defaults.overlay_flags = ASG_OVERLAY_DEFAULT_MASK;
       m_defaults.zoom_index = CUiScaler::NearestIndexForPercent(m_config.hud_zoom);
       m_defaults.collapsed = false;
       m_defaults.active_tab = ASG_TAB_SIGNAL;
@@ -318,8 +328,12 @@ public:
       m_signal_engine.Init(GetPointer(m_market), GetPointer(m_logger), m_config);
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
+      m_signal_engine.SetFilterFlags(m_state.filter_flags);
       m_chart_renderer.Init(ChartID(), (!m_tester || m_visual));
       m_chart_renderer.SetDensity(m_config.label_density);
+      m_overlay.Init((!m_tester || m_visual) ? ChartID() : 0);
+      m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
+      CReportExporter::EnsureFolders();
 
       m_hud_enabled = (!m_tester || m_visual);
       if(m_hud_enabled)
@@ -346,9 +360,11 @@ public:
          return;
       UpdateEngineActiveFlag();
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+      CReportExporter::ExportMetrics(m_scorecard, _Symbol, _Period);
       m_logger.Info("Engine stopped (reason " + IntegerToString(reason) + ")");
       if(m_hud_enabled)
          m_hud.Deinit();
+      m_overlay.Deinit();
       m_chart_renderer.Deinit();
       m_signal_engine.Deinit();
       m_market.Deinit();
@@ -359,7 +375,7 @@ public:
 
    double                  OnTester(void)
      {
-      return 0.0;
+      return CReportExporter::TesterValue(m_scorecard, m_state.profile);
      }
 
    void                    ProcessSignalBar(void)
@@ -370,6 +386,13 @@ public:
       if(m_engine_state != ASG_ENGINE_RUNNING)
          return;
       int emitted = m_signal_engine.OnClosedBar();
+      for(int i = 0; i < m_signal_engine.PendingCount(); i++)
+        {
+         SSignal pending_signal;
+         if(m_signal_engine.PendingAt(i, pending_signal))
+            m_tracker.Add(pending_signal);
+        }
+      m_signal_engine.ClearPending();
       SProfileEvaluation state;
       for(int p = 0; p < ASG_PROFILE_COUNT; p++)
         {
@@ -381,6 +404,31 @@ public:
       if(emitted > 0)
          m_logger.Info(StringFormat("Signal bar complete: %d new signal(s)", emitted));
       m_status_detail = m_signal_engine.LatestSummary(m_state.profile);
+     }
+
+   void                    TrackerOnTick(void)
+     {
+      if(m_tracker.ActiveCount() == 0)
+         return;
+      SSymbolContext context;
+      m_market.GetContext(context);
+      double bid = (context.valid && context.bid > 0.0) ? context.bid : SymbolInfoDouble(_Symbol, SYMBOL_BID);
+      double ask = (context.valid && context.ask > 0.0) ? context.ask : SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+      if(bid <= 0.0 || ask <= 0.0)
+         return;
+      datetime bar_open = iTime(_Symbol, _Period, 0);
+      STrackRecord closed[];
+      int closed_count = m_tracker.Update(_Symbol, bar_open, bid, ask, _Period, closed);
+      for(int i = 0; i < closed_count; i++)
+        {
+         m_scorecard.Add(closed[i]);
+         CReportExporter::AppendClosed(closed[i]);
+         if(closed[i].id != 0 &&
+            (closed[i].origin == ASG_ORIGIN_LIVE || closed[i].origin == ASG_ORIGIN_PARALLEL))
+            m_signal_engine.Registry()->MarkResult(closed[i].id, closed[i].close_status,
+                                                   closed[i].result_tp1_r, closed[i].result_tp2_r,
+                                                   closed[i].mfe_r, closed[i].mae_r);
+        }
      }
 
    void                    OnTick(void)
@@ -397,6 +445,7 @@ public:
          CheckWarmup();
       UpdateDataWaitState();
       ProcessSignalBar();
+      TrackerOnTick();
       UpdateHudThrottled(m_tester || m_visual);
      }
 
@@ -462,9 +511,49 @@ public:
       m_market.SetStyle(m_state.style, m_state.profile);
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
+      m_signal_engine.SetFilterFlags(m_state.filter_flags);
+      m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
       if(m_hud_enabled)
          m_hud.SyncState(m_state);
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+     }
+
+   virtual void            HostCheckboxChanged(const int index, const bool enabled)
+     {
+      if(index < 0)
+         return;
+      if(index < ASG_CHECKBOX_FILTER_COUNT)
+        {
+         int bit = (1 << index);
+         if(enabled)
+            m_state.filter_flags |= bit;
+         else
+            m_state.filter_flags &= (~bit);
+         m_signal_engine.SetFilterFlags(m_state.filter_flags);
+        }
+      else if(index < ASG_CHECKBOX_TOTAL_COUNT)
+        {
+         int bit = (1 << (index - ASG_CHECKBOX_FILTER_COUNT));
+         if(enabled)
+            m_state.overlay_flags |= bit;
+         else
+            m_state.overlay_flags &= (~bit);
+         m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
+        }
+      if(m_hud_enabled)
+         m_hud.SyncState(m_state);
+      CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+     }
+
+   virtual void            HostExportCalendar(void)
+     {
+      int offset_seconds = (int)(TimeTradeServer() - TimeGMT());
+      int exported = CCalendarExporter::Export("USD,EUR,GBP,JPY,AUD,NZD,CAD,CHF", 7,
+                                               offset_seconds, GetPointer(m_logger));
+      if(exported > 0)
+         m_logger.Info(StringFormat("Calendar exported: %d events", exported));
+      else
+         m_logger.Warn("Calendar export: no events");
      }
 
    virtual void            HostSwitchTimeframe(const ENUM_TIMEFRAMES timeframe)

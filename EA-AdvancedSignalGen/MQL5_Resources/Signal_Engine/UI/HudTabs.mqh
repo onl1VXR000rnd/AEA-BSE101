@@ -22,6 +22,11 @@ public:
       return "SIGNAL";
      }
 
+   static int              CheckboxBlockHeight(void)
+     {
+      return ASG_HUD_CHECKBLOCK_H;
+     }
+
    static int              LogBlockBaseHeight(void)
      {
       return 4 + ASG_HUD_LOG_LABEL_H + 2 + ASG_HUD_LOG_LINES * ASG_HUD_LOG_LINE_H + 4;
@@ -40,11 +45,12 @@ public:
       if(tab == ASG_TAB_STATS)
          return 136;
       if(tab == ASG_TAB_NEWS)
-         return 130;
+         return 168;
 
       int height = ASG_HUD_CONTENT_PAD;
       height += (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP) * 4;
       height += ASG_HUD_RISK_HINT_H + ASG_HUD_ROW_GAP;
+      height += ASG_HUD_CHECKBLOCK_H + ASG_HUD_ROW_GAP;
       height += ASG_HUD_PRIMARY_BUTTON_H + ASG_HUD_ROW_GAP;
       height += ASG_HUD_ROW_GAP + ASG_HUD_MARKET_LINE_H * 4 + ASG_HUD_ROW_GAP;
       if(has_mismatch)

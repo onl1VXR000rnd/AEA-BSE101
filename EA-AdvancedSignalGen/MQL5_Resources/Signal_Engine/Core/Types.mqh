@@ -88,6 +88,8 @@ struct SAsgState
    double                  risk_percent;
    bool                    risk_custom;
    bool                    engine_was_running;
+   int                     filter_flags;
+   int                     overlay_flags;
   };
 
 struct SResolvedSymbol

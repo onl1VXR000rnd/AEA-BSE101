@@ -12,7 +12,14 @@
 
 class CTrendPullback : public IStrategy
   {
+private:
+   int                     m_filter_flags;
+
 public:
+                        CTrendPullback(void) : m_filter_flags(ASG_FILTER_DEFAULT_MASK) {}
+
+   void                       SetFilterFlags(const int flags) { m_filter_flags = flags; }
+
    virtual ENUM_ASG_STRATEGY Id(void) const { return ASG_STRATEGY_TREND_PULLBACK; }
    virtual string             Name(void) const { return CStrategyPresets::S1Name(); }
 
@@ -28,7 +35,8 @@ public:
         }
 
       SS1Rules rules = CStrategyPresets::S1(profile);
-      if(ctx.ema20 <= 0.0 || ctx.ema50 <= 0.0 || ctx.adx_max_10 < rules.adx_min)
+      double adx_minimum = ((m_filter_flags & ASG_FILTER_ADX) != 0) ? rules.adx_min : 0.0;
+      if(ctx.ema20 <= 0.0 || ctx.ema50 <= 0.0 || ctx.adx_max_10 < adx_minimum)
         {
          candidate.reject_reason = ASG_REJECT_REGIME;
          candidate.reject_text = "ADX below strategy minimum";
@@ -36,9 +44,9 @@ public:
         }
 
       ENUM_ASG_DIRECTION direction = ASG_DIRECTION_NONE;
-      if(ctx.ema20 > ctx.ema50 && ctx.bias != ASG_BIAS_BEARISH)
+      if(ctx.ema20 > ctx.ema50)
          direction = ASG_DIRECTION_BUY;
-      else if(ctx.ema20 < ctx.ema50 && ctx.bias != ASG_BIAS_BULLISH)
+      else if(ctx.ema20 < ctx.ema50)
          direction = ASG_DIRECTION_SELL;
       if(direction == ASG_DIRECTION_NONE)
         {

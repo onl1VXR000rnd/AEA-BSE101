@@ -107,6 +107,10 @@ public:
             loaded.risk_custom = (StringToInteger(value) != 0);
          else if(key == "engine_was_running")
             loaded.engine_was_running = (StringToInteger(value) != 0);
+         else if(key == "filter_flags")
+            loaded.filter_flags = (int)StringToInteger(value);
+         else if(key == "overlay_flags")
+            loaded.overlay_flags = (int)StringToInteger(value);
         }
       FileClose(handle);
 
@@ -152,6 +156,8 @@ public:
       FileWriteString(handle, "risk_percent=" + DoubleToString(state.risk_percent, 2) + "\r\n");
       FileWriteString(handle, "risk_custom=" + IntegerToString(state.risk_custom ? 1 : 0) + "\r\n");
       FileWriteString(handle, "engine_was_running=" + IntegerToString(state.engine_was_running ? 1 : 0) + "\r\n");
+      FileWriteString(handle, "filter_flags=" + IntegerToString(state.filter_flags) + "\r\n");
+      FileWriteString(handle, "overlay_flags=" + IntegerToString(state.overlay_flags) + "\r\n");
       FileFlush(handle);
       FileClose(handle);
       if(logger != NULL)

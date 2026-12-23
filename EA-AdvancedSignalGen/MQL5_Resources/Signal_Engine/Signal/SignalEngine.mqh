@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
 //| SignalEngine.mqh                                                  |
-//| Part 04 pipeline: context, three profiles, S1, plan, score, tags  |
+//| Signal pipeline: context, profiles, S1, filters, plan, score      |
 //+------------------------------------------------------------------+
 #ifndef ASG_SIGNAL_ENGINE_MQH
 #define ASG_SIGNAL_ENGINE_MQH
@@ -14,6 +14,9 @@
 #include "../Market/MarketLayer.mqh"
 #include "../Strategy/RegimeDetector.mqh"
 #include "../Strategy/TrendPullback.mqh"
+#include "../Filter/FilterChain.mqh"
+#include "../Fundamental/CalendarSource.mqh"
+#include "../Fundamental/MacroBias.mqh"
 #include "SignalContext.mqh"
 #include "TradePlan.mqh"
 #include "ScoreEngine.mqh"
@@ -41,13 +44,20 @@ private:
    CRegimeDetector         m_regime;
    CSignalRegistry         m_registry;
    CTrendPullback          m_strategy;
+   CFilterChain            m_filters;
+   CCalendarSource         m_calendar;
    ENUM_ASG_STYLE          m_style;
    ENUM_ASG_PROFILE        m_active_profile;
+   int                     m_filter_flags;
    datetime                m_last_bar_time;
    bool                    m_initialized;
    int                     m_evaluated_bars;
    int                     m_emitted_signals;
+   int                     m_shadow_signals;
    SProfileEvaluation      m_latest[ASG_PROFILE_COUNT];
+   SSignal                 m_pending[];
+   int                     m_pending_count;
+   bool                    m_news_available;
 
    void                    SetReject(SProfileEvaluation &state, const ENUM_ASG_REJECT_REASON reason,
                                      const string text)
@@ -57,142 +67,39 @@ private:
       state.reject_text = text;
      }
 
-   bool                    BiasAllows(const ENUM_ASG_PROFILE profile, const ENUM_ASG_DIRECTION direction,
-                                      const ENUM_ASG_BIAS bias) const
+   void                    AddPending(const SSignal &signal)
      {
-      SProfileRules rules = CProfilePresets::Get(profile);
-      if(bias == ASG_BIAS_UNCERTAIN)
-         return rules.allow_bias_uncertain;
-      bool aligned = (direction == ASG_DIRECTION_BUY && bias == ASG_BIAS_BULLISH) ||
-                     (direction == ASG_DIRECTION_SELL && bias == ASG_BIAS_BEARISH);
-      if(aligned)
-         return true;
-      return rules.allow_counter_trend;
+      if(m_pending_count >= ArraySize(m_pending))
+         ArrayResize(m_pending, m_pending_count + 8);
+      m_pending[m_pending_count] = signal;
+      m_pending_count++;
      }
 
-   void                    EvaluateProfile(const ENUM_ASG_PROFILE profile, SProfileEvaluation &state)
+   void                    EmitShadow(const SSignal &base, const ENUM_ASG_REJECT_REASON reason,
+                                     const string text)
      {
-      state.has_signal = false;
-      state.reject_reason = ASG_REJECT_NONE;
-      state.reject_text = "";
-      state.evaluated_bar = m_last_bar_time;
-      state.regime = m_regime.Current(profile);
+      SSignal shadow = base;
+      shadow.id = 0;
+      shadow.origin = ASG_ORIGIN_SHADOW;
+      shadow.status = ASG_SIGNAL_CANCELLED;
+      shadow.reject_reason = reason;
+      shadow.tags = shadow.tags | ASG_TAG_SHADOW;
+      m_shadow_signals++;
+      AddPending(shadow);
+      if(m_logger != NULL)
+         m_logger.Info(StringFormat("SHADOW %s %s: %s", CProfilePresets::Name(shadow.profile),
+                                    CStrategyPresets::S1Name(), text));
+     }
 
-      SProfileRules rules = CProfilePresets::Get(profile);
-      if(rules.name != CProfilePresets::Name(profile))
-        {
-         SetReject(state, ASG_REJECT_DATA, "Profile rules mismatch");
-         return;
-        }
-      if(m_context.atr_ratio < rules.atr_min_ratio || m_context.atr_ratio > rules.atr_max_ratio)
-        {
-         SetReject(state, ASG_REJECT_VOLATILITY, "ATR ratio outside the profile range");
-         return;
-        }
-      if(state.regime == ASG_REGIME_SHOCK)
-        {
-         SetReject(state, ASG_REJECT_REGIME, "SHOCK regime blocks new signals");
-         return;
-        }
-
-      SSignalCandidate candidate;
-      if(!m_strategy.Evaluate(m_context, profile, state.regime, candidate))
-        {
-         SetReject(state, candidate.reject_reason, candidate.reject_text);
-         return;
-        }
-      if(!BiasAllows(profile, candidate.direction, m_context.bias))
-        {
-         SetReject(state, ASG_REJECT_BIAS, "Bias does not allow this direction for the profile");
-         return;
-        }
-
-      SS1Rules s1 = CStrategyPresets::S1(profile);
-      STradePlan plan;
-      if(!CTradePlan::Build(candidate.direction, candidate.entry, candidate.anchor,
-                            m_context.spread_price, m_context.atr, m_style,
-                            s1.sl_buffer_atr, m_context.digits, plan))
-        {
-         SetReject(state, ASG_REJECT_SL_RANGE, plan.reason);
-         return;
-        }
-
-      SCostEstimate cost;
-      if(!m_market->EstimateCost(plan.risk_distance, profile, m_style, cost) || !cost.valid)
-        {
-         SetReject(state, ASG_REJECT_DATA, "Cost estimate unavailable");
-         return;
-        }
-      if(!cost.passes)
-        {
-         SetReject(state, ASG_REJECT_COST, "Transaction cost exceeds the profile limit");
-         return;
-        }
-
-      SResolvedSymbol resolved;
-      SSymbolContext symbol_context;
-      m_market->GetResolved(resolved);
-      m_market->GetContext(symbol_context);
-
-      SScoreResult score;
-      CScoreEngine::Compute(profile, m_style, candidate.direction, m_context.bias, state.regime,
-                            candidate.body_ratio, candidate.close_position,
-                            candidate.ema20_location_atr, m_context.atr_ratio, m_context.session,
-                            symbol_context.symbol_class, resolved.canonical, 0, 0, 0, score);
-      state.score = score;
-
-      int minimum = CStrategyPresets::MinScore(profile, m_style, state.regime);
-      if(score.score < minimum)
-        {
-         SetReject(state, ASG_REJECT_SCORE, StringFormat("Score %d below minimum %d",
-                                                         score.score, minimum));
-         return;
-        }
-      if(score.grade == ASG_GRADE_NONE)
-        {
-         SetReject(state, ASG_REJECT_SCORE, "Grade below the minimum");
-         return;
-        }
-
-      string symbol = m_context.symbol;
-      int tf_seconds = PeriodSeconds(m_context.signal_tf);
-      if(m_registry.HasDuplicate(symbol, profile, m_last_bar_time, candidate.direction))
-        {
-         SetReject(state, ASG_REJECT_DUPLICATE, "Duplicate signal on the same bar");
-         return;
-        }
-      int per_pullback = s1.max_signal_per_pullback;
-      if(rules.max_signals_per_pullback < per_pullback)
-         per_pullback = rules.max_signals_per_pullback;
-      if(m_registry.CountInPullback(symbol, profile, candidate.pullback_token) >= per_pullback)
-        {
-         SetReject(state, ASG_REJECT_DUPLICATE, "Pullback signal limit reached");
-         return;
-        }
-      if(rules.min_bars_between_same_direction > 0)
-        {
-         int bars_since = m_registry.BarsSinceSameDirection(symbol, profile, candidate.direction,
-                                                            m_last_bar_time, tf_seconds);
-         if(bars_since < rules.min_bars_between_same_direction)
-           {
-            SetReject(state, ASG_REJECT_DUPLICATE, "Same-direction cooldown is active");
-            return;
-           }
-        }
-
-      bool opposite_signal = m_registry.HasActiveOpposite(symbol, candidate.direction,
-                                                          m_last_bar_time, tf_seconds, 2);
-      SStyleRules style_rules = CStylePresets::Get(m_style);
-      bool tf_mismatch = (style_rules.default_tf != m_context.signal_tf);
-      bool short_history = m_context.bias_short_history;
-      bool late = candidate.chase;
-      int tags = CRiskTags::Build(profile, candidate.direction, m_context.bias,
-                                  m_context.atr_ratio, m_context.rollover_risk, short_history,
-                                  tf_mismatch, opposite_signal, late, false, false);
-
+   SSignal                 BuildBaseSignal(const ENUM_ASG_PROFILE profile,
+                                           const SSignalCandidate &candidate,
+                                           const STradePlan &plan, const SCostEstimate &cost,
+                                           const SScoreResult &score, const ENUM_ASG_REGIME regime,
+                                           const int tags, const ENUM_ASG_ORIGIN origin)
+     {
       SSignal signal;
       signal.id = 0;
-      signal.symbol = symbol;
+      signal.symbol = m_context.symbol;
       signal.timeframe = m_context.signal_tf;
       signal.bar_time = m_last_bar_time;
       signal.bar_time_utc = m_context.utc_time;
@@ -219,12 +126,12 @@ private:
       signal.smc_enabled = m_config.smc_enabled;
       signal.bias = m_context.bias;
       signal.momentum = m_context.momentum;
-      signal.regime = state.regime;
+      signal.regime = regime;
       signal.session = m_context.session;
       signal.tags = tags;
       signal.pullback_token = candidate.pullback_token;
-      signal.entry_state = late ? ASG_ENTRY_CHASE : ASG_ENTRY_VALID;
-      signal.origin = ASG_ORIGIN_LIVE;
+      signal.entry_state = candidate.chase ? ASG_ENTRY_CHASE : ASG_ENTRY_VALID;
+      signal.origin = origin;
       signal.reject_reason = ASG_REJECT_NONE;
       signal.status = ASG_SIGNAL_ACTIVE;
       signal.spread_stop = false;
@@ -233,6 +140,154 @@ private:
       signal.mfe_r = 0.0;
       signal.mae_r = 0.0;
       signal.ea_version = ASG_VERSION;
+      return signal;
+     }
+
+   void                    EvaluateProfile(const ENUM_ASG_PROFILE profile, SProfileEvaluation &state)
+     {
+      state.has_signal = false;
+      state.reject_reason = ASG_REJECT_NONE;
+      state.reject_text = "";
+      state.evaluated_bar = m_last_bar_time;
+      state.regime = m_regime.Current(profile);
+
+      SProfileRules rules = CProfilePresets::Get(profile);
+      SS1Rules s1 = CStrategyPresets::S1(profile);
+
+      bool news_risk = false;
+      bool news_blocked = m_calendar.IsBlocked(profile, m_style, m_context.utc_time, news_risk);
+
+      if(state.regime == ASG_REGIME_SHOCK)
+        {
+         SetReject(state, ASG_REJECT_REGIME, "SHOCK regime blocks new signals");
+         return;
+        }
+
+      SSignalCandidate candidate;
+      if(!m_strategy.Evaluate(m_context, profile, state.regime, candidate))
+        {
+         SetReject(state, candidate.reject_reason, candidate.reject_text);
+         return;
+        }
+
+      STradePlan plan;
+      if(!CTradePlan::Build(candidate.direction, candidate.entry, candidate.anchor,
+                            m_context.spread_price, m_context.atr, m_style,
+                            s1.sl_buffer_atr, m_context.digits, plan))
+        {
+         SetReject(state, ASG_REJECT_SL_RANGE, plan.reason);
+         return;
+        }
+
+      SCostEstimate cost;
+      bool cost_ok = m_market->EstimateCost(plan.risk_distance, profile, m_style, cost);
+      double cost_r = cost_ok ? cost.total_cost_r : 0.0;
+      double max_cost_r = rules.max_cost_r[m_style];
+      bool cost_passes = (cost_ok && cost.passes);
+
+      SFilterRequest request;
+      request.profile = profile;
+      request.style = m_style;
+      request.direction = candidate.direction;
+      request.bias = m_context.bias;
+      request.session = m_context.session;
+      request.regime = state.regime;
+      request.atr_ratio = m_context.atr_ratio;
+      request.adx_max_10 = m_context.adx_max_10;
+      request.adx_min = s1.adx_min;
+      request.cost_r = cost_r;
+      request.max_cost_r = max_cost_r;
+      request.cost_valid = cost_ok;
+      request.news_blocked = news_blocked;
+      request.news_risk = news_risk;
+      request.flags = m_filter_flags;
+
+      SFilterDecision decision;
+      int failed_filter = -1;
+      if(!m_filters.Evaluate(request, decision, failed_filter))
+        {
+         SetReject(state, decision.reason, decision.text);
+         return;
+        }
+      if(!cost_passes && (m_filter_flags & ASG_FILTER_COST) != 0)
+        {
+         SetReject(state, ASG_REJECT_COST, "Transaction cost exceeds the profile limit");
+         return;
+        }
+      news_risk = decision.news_risk;
+
+      SResolvedSymbol resolved;
+      SSymbolContext symbol_context;
+      m_market->GetResolved(resolved);
+      m_market->GetContext(symbol_context);
+
+      double macro_modifier = CMacroBias::Modifier(m_calendar, candidate.direction, m_style,
+                                                   resolved.canonical, symbol_context.symbol_class,
+                                                   m_context.utc_time);
+      SScoreResult score;
+      CScoreEngine::Compute(profile, m_style, candidate.direction, m_context.bias, state.regime,
+                            candidate.body_ratio, candidate.close_position,
+                            candidate.ema20_location_atr, m_context.atr_ratio, m_context.session,
+                            symbol_context.symbol_class, resolved.canonical,
+                            (int)macro_modifier, 0, 0, score);
+      state.score = score;
+
+      SStyleRules style_rules = CStylePresets::Get(m_style);
+      bool tf_mismatch = (style_rules.default_tf != m_context.signal_tf);
+      bool short_history = m_context.bias_short_history;
+      bool late = candidate.chase;
+      int bars_window = 2;
+      int opposite_signal = m_registry.HasActiveOpposite(m_context.symbol, candidate.direction,
+                                                         m_last_bar_time,
+                                                         PeriodSeconds(m_context.signal_tf),
+                                                         bars_window);
+      int tags = CRiskTags::Build(profile, candidate.direction, m_context.bias,
+                                  m_context.atr_ratio, m_context.rollover_risk, short_history,
+                                  tf_mismatch, opposite_signal, late, false, news_risk);
+
+      ENUM_ASG_ORIGIN origin = (profile == m_active_profile) ? ASG_ORIGIN_LIVE :
+                                                                 ASG_ORIGIN_PARALLEL;
+      SSignal signal = BuildBaseSignal(profile, candidate, plan, cost, score, state.regime, tags,
+                                       origin);
+
+      int minimum = CStrategyPresets::MinScore(profile, m_style, state.regime);
+      if(score.score < minimum || score.grade == ASG_GRADE_NONE)
+        {
+         string reason_text = (score.score < minimum) ?
+                              StringFormat("Score %d below minimum %d", score.score, minimum) :
+                              "Grade below the minimum";
+         SetReject(state, ASG_REJECT_SCORE, reason_text);
+         EmitShadow(signal, ASG_REJECT_SCORE, reason_text);
+         return;
+        }
+
+      string symbol = m_context.symbol;
+      int tf_seconds = PeriodSeconds(m_context.signal_tf);
+      if(m_registry.HasDuplicate(symbol, profile, m_last_bar_time, candidate.direction))
+        {
+         SetReject(state, ASG_REJECT_DUPLICATE, "Duplicate signal on the same bar");
+         return;
+        }
+      int per_pullback = s1.max_signal_per_pullback;
+      if(rules.max_signals_per_pullback < per_pullback)
+         per_pullback = rules.max_signals_per_pullback;
+      if(m_registry.CountInPullback(symbol, profile, candidate.pullback_token) >= per_pullback)
+        {
+         SetReject(state, ASG_REJECT_DUPLICATE, "Pullback signal limit reached");
+         EmitShadow(signal, ASG_REJECT_DUPLICATE, "Pullback signal limit reached");
+         return;
+        }
+      if(rules.min_bars_between_same_direction > 0)
+        {
+         int bars_since = m_registry.BarsSinceSameDirection(symbol, profile, candidate.direction,
+                                                            m_last_bar_time, tf_seconds);
+         if(bars_since < rules.min_bars_between_same_direction)
+           {
+            SetReject(state, ASG_REJECT_DUPLICATE, "Same-direction cooldown is active");
+            EmitShadow(signal, ASG_REJECT_DUPLICATE, "Same-direction cooldown is active");
+            return;
+           }
+        }
 
       int index = m_registry.Add(signal);
       if(index < 0)
@@ -249,6 +304,7 @@ private:
       state.reject_reason = ASG_REJECT_NONE;
       state.reject_text = "";
       m_emitted_signals++;
+      AddPending(signal);
       if(m_logger != NULL)
         {
          string direction_text = (signal.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
@@ -271,10 +327,15 @@ public:
       m_logger = NULL;
       m_style = ASG_STYLE_DAY;
       m_active_profile = ASG_PROFILE_STANDARD;
+      m_filter_flags = ASG_FILTER_DEFAULT_MASK;
       m_last_bar_time = 0;
       m_initialized = false;
       m_evaluated_bars = 0;
       m_emitted_signals = 0;
+      m_shadow_signals = 0;
+      m_pending_count = 0;
+      m_news_available = false;
+      ArrayResize(m_pending, 0);
      }
 
    bool                    Init(CMarketLayer *market, CLogger *logger, const SAsgConfig &config)
@@ -286,9 +347,14 @@ public:
       m_active_profile = (market != NULL) ? market->Profile() : config.default_profile;
       m_registry.Init(ASG_SIGNAL_HISTORY_LIMIT);
       m_regime.Reset();
+      m_calendar.Reset();
+      m_filters.ResetCounters();
+      m_strategy.SetFilterFlags(m_filter_flags);
       m_last_bar_time = 0;
       m_evaluated_bars = 0;
       m_emitted_signals = 0;
+      m_shadow_signals = 0;
+      m_pending_count = 0;
       m_initialized = (m_market != NULL);
       return m_initialized;
      }
@@ -298,20 +364,43 @@ public:
       m_initialized = false;
       m_market = NULL;
       m_context.Clear();
+      m_calendar.Reset();
      }
 
    void                    SetStyle(const ENUM_ASG_STYLE style) { m_style = style; }
    void                    SetProfile(const ENUM_ASG_PROFILE profile) { m_active_profile = profile; }
 
-   bool                    IsInitialized(void) const { return m_initialized; }
+   void                    SetFilterFlags(const int flags)
+     {
+      m_filter_flags = flags;
+      m_strategy.SetFilterFlags(flags);
+     }
+
+   int                     FilterFlags(void) const { return m_filter_flags; }
+   bool                    NewsAvailable(void) const { return m_news_available; }
    int                     EvaluatedBars(void) const { return m_evaluated_bars; }
    int                     EmittedSignals(void) const { return m_emitted_signals; }
+   int                     ShadowSignals(void) const { return m_shadow_signals; }
    int                     SignalCount(void) const { return m_registry.Count(); }
+   CCalendarSource        *Calendar(void) { return &m_calendar; }
    const CSignalContext   *Context(void) const { return &m_context; }
    CSignalRegistry        *Registry(void) { return &m_registry; }
 
+   int                     PendingCount(void) const { return m_pending_count; }
+
+   bool                    PendingAt(const int index, SSignal &signal) const
+     {
+      if(index < 0 || index >= m_pending_count)
+         return false;
+      signal = m_pending[index];
+      return true;
+     }
+
+   void                    ClearPending(void) { m_pending_count = 0; }
+
    int                     OnClosedBar(void)
      {
+      m_pending_count = 0;
       if(!m_initialized || m_market == NULL)
          return 0;
       if(!m_context.Build(m_market))
@@ -331,6 +420,16 @@ public:
       datetime bar_time = m_context.Bar(1).time;
       if(bar_time == 0 || bar_time == m_last_bar_time)
          return 0;
+      if(!m_context.bias_short_history)
+        {
+         SResolvedSymbol resolved;
+         SSymbolContext symbol_context;
+         m_market->GetResolved(resolved);
+         m_market->GetContext(symbol_context);
+         int offset_seconds = (int)((long)TimeTradeServer() - (long)TimeGMT());
+         m_news_available = m_calendar.Refresh(resolved.canonical, symbol_context.symbol_class,
+                                               m_context.utc_time, offset_seconds, false);
+        }
       m_last_bar_time = bar_time;
       m_evaluated_bars++;
 

@@ -29,6 +29,8 @@ class IHudHost
   {
 public:
    virtual void           HostToggleEngine(void) {}
+   virtual void           HostCheckboxChanged(const int index, const bool enabled) {}
+   virtual void           HostExportCalendar(void) {}
    virtual void           HostStateChanged(const SAsgState &state) {}
    virtual void           HostGetSnapshot(SHudSnapshot &snapshot) {}
    virtual void           HostSwitchTimeframe(const ENUM_TIMEFRAMES timeframe) {}
@@ -88,6 +90,7 @@ private:
       int height = pad;
       height += (row_h + gap) * 4;
       height += m_scaler.Px(ASG_HUD_RISK_HINT_H) + gap;
+      height += m_scaler.Px(ASG_HUD_CHECKBLOCK_H) + gap;
       height += m_scaler.Px(ASG_HUD_PRIMARY_BUTTON_H) + gap;
       height += gap + m_scaler.Px(ASG_HUD_MARKET_LINE_H) * 4 + gap;
       if(mismatch)
@@ -358,6 +361,67 @@ private:
               m_snapshot.engine_state == ASG_ENGINE_ERROR);
      }
 
+   string                  CheckboxLabel(const int index) const
+     {
+      switch(index)
+        {
+         case 0:  return "HTF";
+         case 1:  return "ADX";
+         case 2:  return "VOL";
+         case 3:  return "SESS";
+         case 4:  return "COST";
+         case 5:  return "NEWS";
+         case 6:  return "EMA";
+         case 7:  return "BBANDS";
+         case 8:  return "DONCH";
+         case 9:  return "RSI";
+         case 10: return "MACD";
+         case 11: return "ADX";
+        }
+      return "";
+     }
+
+   bool                    CheckboxActive(const int index) const
+     {
+      if(index < 0 || index >= ASG_CHECKBOX_TOTAL_COUNT)
+         return false;
+      if(index < ASG_CHECKBOX_FILTER_COUNT)
+         return ((m_state.filter_flags & (1 << index)) != 0);
+      return ((m_state.overlay_flags & (1 << (index - ASG_CHECKBOX_FILTER_COUNT))) != 0);
+     }
+
+   void                    DrawCheckboxGrid(const int start_y)
+     {
+      int row_h = m_scaler.Px(ASG_HUD_ROW_HEIGHT);
+      int gap = m_scaler.Px(ASG_HUD_ROW_GAP);
+      int gap_x = m_scaler.Px(4);
+      int cell_w = (m_inner_w - gap_x * 2) / 3;
+      int label_h = m_scaler.Px(12);
+      int y = start_y;
+      for(int group = 0; group < 2; group++)
+        {
+         DrawLabel(group == 0 ? "chk_filter_head" : "chk_overlay_head", m_inner_x, y,
+                   group == 0 ? "FILTERS" : "INDICATORS", CTheme::TextMuted(),
+                   CTheme::FontMicro(), false);
+         y += label_h;
+         int base = group == 0 ? 0 : ASG_CHECKBOX_FILTER_COUNT;
+         int count = group == 0 ? ASG_CHECKBOX_FILTER_COUNT : ASG_CHECKBOX_OVERLAY_COUNT;
+         for(int i = 0; i < count; i++)
+           {
+            int index = base + i;
+            int col = i % 3;
+            int row = i / 3;
+            string text = (CheckboxActive(index) ? "[x] " : "[ ] ") + CheckboxLabel(index);
+            DrawButton("chk_" + IntegerToString(index),
+                       m_inner_x + col * (cell_w + gap_x), y + row * (row_h + gap),
+                       cell_w, row_h,
+                       CHudTabs::FitText(text, MaxChars(cell_w - m_scaler.Px(8), 5)),
+                       CheckboxActive(index), false, false);
+           }
+         y += 2 * (row_h + gap);
+        }
+     }
+
    void                    DrawSignalContent(const int start_y)
      {
       int y = start_y + m_pad;
@@ -426,6 +490,10 @@ private:
 
       DrawRiskHint(y);
       y += m_scaler.Px(ASG_HUD_RISK_HINT_H) + gap;
+
+      // Filter and indicator toggles
+      DrawCheckboxGrid(y);
+      y += m_scaler.Px(ASG_HUD_CHECKBLOCK_H) + gap;
 
       // Primary start/stop button
       int primary_h = m_scaler.Px(ASG_HUD_PRIMARY_BUTTON_H);
@@ -530,10 +598,18 @@ private:
                                 "Multi-symbol scanner arrives in Part 10. No scan data yet.");
       else if(m_state.active_tab == ASG_TAB_STATS)
          DrawPlaceholderContent(start_y, "STATS",
-                                "Scorecard statistics arrive in Part 05. No trades tracked yet.");
+                                "Scorecard CSV exported to Common\\Files\\AdvancedSignalGen.");
       else
+        {
          DrawPlaceholderContent(start_y, "NEWS",
-                                "Economic calendar guard arrives in Part 06. No news data yet.");
+                                "Calendar guard active. Export events for tester replay.");
+         int height = ContentH(m_state.active_tab, false);
+         int row_h = m_scaler.Px(ASG_HUD_ROW_HEIGHT);
+         int by = start_y + height - m_pad - row_h - m_scaler.Px(4);
+         DrawButton("export_calendar", m_inner_x + m_scaler.Px(8), by,
+                    m_inner_w - m_scaler.Px(16), row_h, "EXPORT CALENDAR CSV",
+                    false, false, false);
+        }
      }
 
    void                    DrawDropdown(void)
@@ -890,6 +966,41 @@ public:
         {
          m_dropdown = ASG_DROPDOWN_NONE;
          ApplyTab(index);
+         return;
+        }
+      if(ParseIndexed(suffix, "chk_", index))
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         if(index < 0 || index >= ASG_CHECKBOX_TOTAL_COUNT)
+            return;
+         bool next = !CheckboxActive(index);
+         if(index < ASG_CHECKBOX_FILTER_COUNT)
+           {
+            int bit = (1 << index);
+            if(next)
+               m_state.filter_flags |= bit;
+            else
+               m_state.filter_flags &= (~bit);
+           }
+         else
+           {
+            int bit = (1 << (index - ASG_CHECKBOX_FILTER_COUNT));
+            if(next)
+               m_state.overlay_flags |= bit;
+            else
+               m_state.overlay_flags &= (~bit);
+           }
+         if(m_host != NULL)
+            m_host.HostCheckboxChanged(index, next);
+         Rebuild();
+         return;
+        }
+      if(suffix == "export_calendar")
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         if(m_host != NULL)
+            m_host.HostExportCalendar();
+         Rebuild();
          return;
         }
       if(suffix == "strategy")

@@ -100,7 +100,34 @@
 #define ASG_TAG_WEAK_LAST_50          0x0200
 #define ASG_TAG_EXPERIMENTAL          0x0400
 #define ASG_TAG_LATE                  0x0800
+#define ASG_TAG_SHADOW                0x1000
 #define ASG_SIGNAL_HISTORY_LIMIT      300
+
+#define ASG_FILTER_HTF                0x0001
+#define ASG_FILTER_ADX                0x0002
+#define ASG_FILTER_VOLATILITY         0x0004
+#define ASG_FILTER_SESSION            0x0008
+#define ASG_FILTER_COST               0x0010
+#define ASG_FILTER_NEWS               0x0020
+#define ASG_FILTER_DEFAULT_MASK       (ASG_FILTER_HTF | ASG_FILTER_ADX | ASG_FILTER_VOLATILITY | ASG_FILTER_COST | ASG_FILTER_NEWS)
+
+#define ASG_OVERLAY_EMA               0x0001
+#define ASG_OVERLAY_BOLLINGER         0x0002
+#define ASG_OVERLAY_DONCHIAN          0x0004
+#define ASG_OVERLAY_RSI               0x0008
+#define ASG_OVERLAY_MACD              0x0010
+#define ASG_OVERLAY_ADX               0x0020
+#define ASG_OVERLAY_DEFAULT_MASK      ASG_OVERLAY_EMA
+#define ASG_CHECKBOX_FILTER_COUNT     6
+#define ASG_CHECKBOX_OVERLAY_COUNT    6
+#define ASG_CHECKBOX_TOTAL_COUNT      (ASG_CHECKBOX_FILTER_COUNT + ASG_CHECKBOX_OVERLAY_COUNT)
+#define ASG_HUD_CHECKBLOCK_H          128
+
+#define ASG_CALENDAR_FOLDER           "AdvancedSignalGen"
+#define ASG_CALENDAR_FILE             "calendar.csv"
+#define ASG_SIGNALS_FOLDER            "AdvancedSignalGen"
+#define ASG_TRACKER_MAX_ACTIVE        64
+#define ASG_SCORECARD_MIN_SAMPLE      30
 
 // Virtual key codes used by the HUD keyboard handler.
 #define ASG_VK_ESCAPE                 0x1B
