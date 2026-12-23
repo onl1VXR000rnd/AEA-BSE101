@@ -228,33 +228,30 @@ public:
       news_risk = false;
       if(!m_loaded)
          return false;
-      int before = 30;
-      int after = 60;
-      if(profile == ASG_PROFILE_ADAPTIVE)
-        {
-         before = 15;
-         after = 30;
-        }
-      else if(profile == ASG_PROFILE_AGGRESSIVE)
-        {
-         before = 10;
-         after = 15;
-        }
+      SProfileRules rules = CProfilePresets::Get(profile);
+      int before = rules.news_guard_before_min;
+      int after = rules.news_guard_after_min;
+      int risk_before = rules.news_risk_before_min;
+      int risk_after = rules.news_risk_after_min;
       bool warning_only = (style == ASG_STYLE_SWING || style == ASG_STYLE_POSITION);
+      bool tag_risk = warning_only || profile != ASG_PROFILE_STANDARD;
+      bool blocked = false;
       for(int i = 0; i < ArraySize(m_events); i++)
         {
          if(m_events[i].importance < 3)
             continue;
          long delta = (long)m_events[i].utc_time - (long)utc_now;
-         if(delta >= -(long)after * 60 && delta <= (long)before * 60)
-           {
+         bool in_block = (delta >= -(long)after * 60 && delta <= (long)before * 60);
+         bool in_risk = (delta >= -(long)risk_after * 60 && delta <= (long)risk_before * 60);
+         if(in_risk && tag_risk)
             news_risk = true;
-            if(!warning_only || delta >= 0)
-               return !warning_only;
-            return false;
+         if(in_block && !warning_only)
+           {
+            blocked = true;
+            news_risk = true;
            }
         }
-      return false;
+      return blocked;
      }
 
    bool                    NextEvent(const datetime utc_now, SCalendarEvent &event,

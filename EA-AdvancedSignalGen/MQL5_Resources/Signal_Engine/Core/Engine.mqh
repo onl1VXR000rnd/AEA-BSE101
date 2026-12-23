@@ -365,6 +365,8 @@ public:
         }
 
       BuildDefaults();
+      m_tracker.Reset();
+      m_scorecard.Reset();
       m_state = m_defaults;
       CStateStore::Load(ChartID(), m_state, m_defaults, true, GetPointer(m_logger));
       NormalizeState();
@@ -690,6 +692,8 @@ public:
         {
          ENUM_ASG_PROFILE profile = (ENUM_ASG_PROFILE)p;
          if(!m_signal_engine.Latest(profile, state))
+            continue;
+         if(profile != m_state.profile || state.signal.origin != ASG_ORIGIN_LIVE)
             continue;
          m_chart_renderer.DrawSignal(state.signal, state.signal.atr);
         }

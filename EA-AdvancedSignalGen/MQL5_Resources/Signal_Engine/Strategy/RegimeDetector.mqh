@@ -59,11 +59,11 @@ public:
       SProfileRules rules = CProfilePresets::Get(profile);
       if(atr_ratio >= rules.shock_ratio)
          return ASG_REGIME_SHOCK;
-      if(bias != ASG_BIAS_UNCERTAIN && adx >= 22.0 && adx >= adx_prev)
+      if(bias != ASG_BIAS_UNCERTAIN && adx >= 25.0)
          return ASG_REGIME_TREND;
-      if(atr_ratio >= 1.5 || (adx >= 25.0 && adx > adx_prev + 3.0))
+      if(atr_ratio >= 1.3 && adx > adx_prev)
          return ASG_REGIME_EXPANSION;
-      if(adx < 20.0 && atr_ratio <= 1.2)
+      if(adx < 20.0 && atr_ratio < 1.2)
          return ASG_REGIME_RANGE;
       return ASG_REGIME_TRANSITION;
      }

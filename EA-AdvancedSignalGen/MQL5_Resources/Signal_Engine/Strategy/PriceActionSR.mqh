@@ -205,6 +205,7 @@ public:
       candidate.anchor = level;
       candidate.pullback_token = bar.time;
       candidate.custom_plan = true;
+      candidate.rescale_custom_tp = true;
       candidate.custom_sl = sl;
       candidate.custom_tp1 = (direction == ASG_DIRECTION_BUY) ? bar.close + risk * style.tp1_r :
                                                                  bar.close - risk * style.tp1_r;

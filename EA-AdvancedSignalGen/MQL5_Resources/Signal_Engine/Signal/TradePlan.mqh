@@ -115,7 +115,8 @@ public:
    static bool       BuildCustom(const ENUM_ASG_DIRECTION direction, const double entry,
                                  const double sl_input, const double tp1_input, const double tp2_input,
                                  const double spread_price, const double atr,
-                                 const ENUM_ASG_STYLE style, const int digits, STradePlan &plan)
+                                 const ENUM_ASG_STYLE style, const int digits,
+                                 const bool rescale_tps, STradePlan &plan)
      {
       plan.valid = false;
       plan.direction = direction;
@@ -159,6 +160,7 @@ public:
 
       double min_distance = atr * rules.sl_min_atr;
       double max_distance = atr * rules.sl_max_atr;
+      bool clamped = false;
       if(plan.risk_distance < min_distance)
         {
          double adjustment = min_distance - plan.risk_distance;
@@ -167,6 +169,7 @@ public:
          else
             plan.sl += adjustment;
          plan.risk_distance = MathAbs(entry - plan.sl);
+         clamped = true;
         }
       if(plan.risk_distance > max_distance)
         {
@@ -186,8 +189,13 @@ public:
          plan.reason = "Take-profit is on the wrong side of entry";
          return false;
         }
-      plan.tp1 = tp1_input;
-      plan.tp2 = tp2_input;
+      if(rescale_tps && clamped)
+        {
+         tp1_distance = plan.risk_distance * rules.tp1_r;
+         tp2_distance = plan.risk_distance * rules.tp2_r;
+        }
+      plan.tp1 = (direction == ASG_DIRECTION_BUY) ? entry + tp1_distance : entry - tp1_distance;
+      plan.tp2 = (direction == ASG_DIRECTION_BUY) ? entry + tp2_distance : entry - tp2_distance;
       plan.entry = NormalizePrice(plan.entry, digits);
       plan.sl = NormalizePrice(plan.sl, digits);
       plan.tp1 = NormalizePrice(plan.tp1, digits);

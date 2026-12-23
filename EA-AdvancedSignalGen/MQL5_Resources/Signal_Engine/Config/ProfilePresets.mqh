@@ -31,7 +31,7 @@ public:
       rules.min_score_by_regime[ASG_REGIME_TREND]      = 60;
       rules.min_score_by_regime[ASG_REGIME_EXPANSION]  = 60;
       rules.min_score_by_regime[ASG_REGIME_RANGE]      = 60;
-      rules.min_score_by_regime[ASG_REGIME_TRANSITION] = 70;
+      rules.min_score_by_regime[ASG_REGIME_TRANSITION] = 60;
       rules.min_score_by_regime[ASG_REGIME_SHOCK]      = 1000;
       rules.max_cost_r[ASG_STYLE_SCALPING] = 0.15;
       rules.max_cost_r[ASG_STYLE_DAY]      = 0.10;
@@ -42,7 +42,7 @@ public:
         {
          rules.name                           = "ADAPTIVE";
          rules.min_score                      = 55;
-         rules.min_score_scalping             = 55;
+         rules.min_score_scalping             = 0;
          rules.max_signals_per_pullback       = 2;
          rules.min_bars_between_same_direction = 3;
          rules.allow_bias_uncertain           = true;
@@ -76,7 +76,7 @@ public:
          rules.allow_counter_trend            = true;
          rules.atr_min_ratio                  = 0.4;
          rules.atr_max_ratio                  = 4.0;
-         rules.high_vol_ratio                 = 2.5;
+         rules.high_vol_ratio                 = 3.0;
          rules.shock_ratio                    = 4.0;
          rules.news_guard_before_min          = 10;
          rules.news_guard_after_min           = 15;

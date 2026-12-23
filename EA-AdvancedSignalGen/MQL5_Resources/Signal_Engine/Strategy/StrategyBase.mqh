@@ -27,6 +27,7 @@ struct SSignalCandidate
    bool                    strict_trigger;
    bool                    chase;
    bool                    custom_plan;
+   bool                    rescale_custom_tp;
    double                  custom_sl;
    double                  custom_tp1;
    double                  custom_tp2;
@@ -71,6 +72,7 @@ protected:
       candidate.strict_trigger = false;
       candidate.chase = false;
       candidate.custom_plan = false;
+      candidate.rescale_custom_tp = false;
       candidate.custom_sl = 0.0;
       candidate.custom_tp1 = 0.0;
       candidate.custom_tp2 = 0.0;

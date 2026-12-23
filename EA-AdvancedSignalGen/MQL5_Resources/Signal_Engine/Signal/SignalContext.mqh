@@ -235,7 +235,8 @@ public:
          error = "Bias timeframe history is not ready";
          return false;
         }
-      bias_short_history = (Bars(symbol, bias_tf) < 220);
+      int bias_history = Bars(symbol, bias_tf);
+      bias_short_history = (bias_history < 250);
 
       int series_count = copied + 1;
       if(!pool->ReadEmaSeries(symbol, signal_tf, 20, 0, series_count, ema20_series))
@@ -309,23 +310,49 @@ public:
       double bias_ema50_value = 0.0;
       double bias_ema200_value = 0.0;
       double bias_close_value = 0.0;
-      if(!pool->ReadEma(symbol, bias_tf, 50, 1, bias_ema50_value) ||
-         !pool->ReadEma(symbol, bias_tf, 200, 1, bias_ema200_value))
-        {
-         error = "Bias EMAs unavailable";
-         return false;
-        }
       int bias_rates_count = ArraySize(bias_rates);
       bias_close_value = bias_rates[bias_rates_count - 1].close;
-      bias_ema50 = bias_ema50_value;
-      bias_ema200 = bias_ema200_value;
       bias_close = bias_close_value;
-      if(bias_ema50 > bias_ema200 && bias_close > bias_ema200)
-         bias = ASG_BIAS_BULLISH;
-      else if(bias_ema50 < bias_ema200 && bias_close < bias_ema200)
-         bias = ASG_BIAS_BEARISH;
-      else
+      if(bias_history < 60)
+        {
+         bias_ema50 = 0.0;
+         bias_ema200 = 0.0;
          bias = ASG_BIAS_UNCERTAIN;
+        }
+      else if(bias_short_history)
+        {
+         if(!pool->ReadEma(symbol, bias_tf, 20, 1, bias_ema50_value) ||
+            !pool->ReadEma(symbol, bias_tf, 50, 1, bias_ema200_value))
+           {
+            error = "Bias EMAs unavailable";
+            return false;
+           }
+         bias_ema50 = bias_ema50_value;
+         bias_ema200 = bias_ema200_value;
+         if(bias_ema50 > bias_ema200 && bias_close > bias_ema200)
+            bias = ASG_BIAS_BULLISH;
+         else if(bias_ema50 < bias_ema200 && bias_close < bias_ema200)
+            bias = ASG_BIAS_BEARISH;
+         else
+            bias = ASG_BIAS_UNCERTAIN;
+        }
+      else
+        {
+         if(!pool->ReadEma(symbol, bias_tf, 50, 1, bias_ema50_value) ||
+            !pool->ReadEma(symbol, bias_tf, 200, 1, bias_ema200_value))
+           {
+            error = "Bias EMAs unavailable";
+            return false;
+           }
+         bias_ema50 = bias_ema50_value;
+         bias_ema200 = bias_ema200_value;
+         if(bias_ema50 > bias_ema200 && bias_close > bias_ema200)
+            bias = ASG_BIAS_BULLISH;
+         else if(bias_ema50 < bias_ema200 && bias_close < bias_ema200)
+            bias = ASG_BIAS_BEARISH;
+         else
+            bias = ASG_BIAS_UNCERTAIN;
+        }
 
       double rsi_now = 0.0;
       double rsi_before = 0.0;
@@ -363,9 +390,12 @@ public:
          oscillators_ready = true;
         }
 
-      if(bias == ASG_BIAS_BULLISH && ema20_slope > 0.0 && ema20 > ema50)
+      double slope_atr = (atr > 0.0) ? ema20_slope / atr : 0.0;
+      int last_closed = copied - 1;
+      double last_close = rates[last_closed].close;
+      if(last_close > ema20 && slope_atr > 0.10)
          momentum = ASG_MOMENTUM_UP;
-      else if(bias == ASG_BIAS_BEARISH && ema20_slope < 0.0 && ema20 < ema50)
+      else if(last_close < ema20 && slope_atr < -0.10)
          momentum = ASG_MOMENTUM_DOWN;
       else
          momentum = ASG_MOMENTUM_UNCERTAIN;

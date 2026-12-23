@@ -32,7 +32,7 @@ public:
          tags |= ASG_TAG_NEWS_RISK;
       if(counter)
          tags |= ASG_TAG_COUNTER_TREND;
-      if(atr_ratio >= rules.high_vol_ratio)
+      if(rules.high_vol_ratio > 0.0 && atr_ratio > rules.high_vol_ratio)
          tags |= ASG_TAG_HIGH_VOLATILITY;
       if(short_history)
          tags |= ASG_TAG_SHORT_HISTORY;

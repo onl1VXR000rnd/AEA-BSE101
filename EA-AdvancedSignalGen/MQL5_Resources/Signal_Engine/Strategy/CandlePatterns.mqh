@@ -40,9 +40,9 @@ public:
      {
       if(count < 4 || direction == ASG_DIRECTION_NONE)
          return ASG_PATTERN_NONE;
-      MqlRates bar1 = rates[count - 2];
-      MqlRates bar2 = rates[count - 3];
-      MqlRates bar3 = rates[count - 4];
+      MqlRates bar1 = rates[count - 1];
+      MqlRates bar2 = rates[count - 2];
+      MqlRates bar3 = rates[count - 3];
       double range1 = Range(bar1);
       if(range1 <= 0.0)
          return ASG_PATTERN_NONE;
@@ -84,9 +84,9 @@ public:
      {
       if(count < 4 || direction == ASG_DIRECTION_NONE || atr <= 0.0)
          return ASG_PATTERN_NONE;
-      MqlRates bar1 = rates[count - 2];
-      MqlRates bar2 = rates[count - 3];
-      MqlRates bar3 = rates[count - 4];
+      MqlRates bar1 = rates[count - 1];
+      MqlRates bar2 = rates[count - 2];
+      MqlRates bar3 = rates[count - 3];
       double range1 = Range(bar1);
       if(range1 <= 0.0)
          return ASG_PATTERN_NONE;
@@ -153,7 +153,7 @@ public:
       quality.range_atr        = 0.0;
       if(count < 2)
          return quality;
-      MqlRates bar = rates[count - 2];
+      MqlRates bar = rates[count - 1];
       double range = Range(bar);
       if(range <= 0.0)
          return quality;

@@ -102,6 +102,20 @@ public:
          candidate.reject_text = "Stop-loss distance is zero";
          return false;
         }
+      SStyleRules style = CStylePresets::Get(candidate.style);
+      double min_risk = style.sl_min_atr * ctx.atr;
+      double max_risk = style.sl_max_atr * ctx.atr;
+      if(risk < min_risk)
+        {
+         sl = (direction == ASG_DIRECTION_BUY) ? bar.close - min_risk : bar.close + min_risk;
+         risk = min_risk;
+        }
+      if(risk > max_risk)
+        {
+         candidate.reject_reason = ASG_REJECT_SL_RANGE;
+         candidate.reject_text = "Stop-loss is wider than the style limit";
+         return false;
+        }
       double tp1_distance = (direction == ASG_DIRECTION_BUY) ? tp1 - bar.close : bar.close - tp1;
       if(tp1_distance < 1.0 * risk)
         {

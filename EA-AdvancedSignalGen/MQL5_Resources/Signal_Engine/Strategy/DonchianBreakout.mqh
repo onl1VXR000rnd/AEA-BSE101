@@ -120,7 +120,21 @@ public:
          candidate.reject_text = "ATR ratio below the breakout threshold";
          return false;
         }
+      double bar_range = last_bar.high - last_bar.low;
+      double bar_body = MathAbs(last_bar.close - last_bar.open);
+      if(bar_range <= 0.0 || (bar_body / bar_range) < rules.body_min)
+        {
+         candidate.reject_reason = ASG_REJECT_TREND;
+         candidate.reject_text = "Candle body below the breakout minimum";
+         return false;
+        }
       double chase_distance = MathAbs(last_bar.close - channel_edge);
+      if(ctx.atr <= 0.0 || chase_distance > rules.chase_max * ctx.atr)
+        {
+         candidate.reject_reason = ASG_REJECT_TREND;
+         candidate.reject_text = "Breakout close is too far from the channel";
+         return false;
+        }
       double k_atr = (style.sl_min_atr + style.sl_max_atr) / 2.0;
       double risk = k_atr * ctx.atr;
       if(risk <= 0.0)
@@ -137,6 +151,7 @@ public:
       candidate.anchor = channel_edge;
       candidate.pullback_token = ctx.Bar(2).time;
       candidate.custom_plan = true;
+      candidate.rescale_custom_tp = true;
       candidate.custom_sl = (direction == ASG_DIRECTION_BUY) ? last_bar.close - risk : last_bar.close + risk;
       candidate.custom_tp1 = (direction == ASG_DIRECTION_BUY) ? last_bar.close + risk * style.tp1_r :
                                                                   last_bar.close - risk * style.tp1_r;

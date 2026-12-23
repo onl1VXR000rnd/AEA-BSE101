@@ -191,7 +191,8 @@ private:
                      CTradePlan::BuildCustom(candidate.direction, candidate.entry,
                                              candidate.custom_sl, candidate.custom_tp1,
                                              candidate.custom_tp2, m_context.spread_price,
-                                             m_context.atr, m_style, m_context.digits, plan) :
+                                             m_context.atr, m_style, m_context.digits,
+                                             candidate.rescale_custom_tp, plan) :
                      CTradePlan::Build(candidate.direction, candidate.entry, candidate.anchor,
                                        m_context.spread_price, m_context.atr, m_style,
                                        buffer_atr, m_context.digits, plan);
@@ -202,6 +203,16 @@ private:
          return true;
         }
       evaluated.plan = plan;
+
+      m_market->GetResolved(evaluated.resolved);
+      m_market->GetContext(evaluated.symbol_context);
+      evaluated.macro_modifier = CMacroBias::Modifier(*Cal(), candidate.direction, m_style,
+                                                      evaluated.resolved.canonical,
+                                                      evaluated.symbol_context.symbol_class,
+                                                      m_context.utc_time);
+      evaluated.smc_modifier = m_smc_enabled ?
+                               CSmcAnalyzer::Modifier(m_smc_last, candidate.direction,
+                                                      plan.entry, plan.sl) : 0;
 
       SCostEstimate cost;
       bool cost_ok = m_market->EstimateCost(plan.risk_distance, profile, m_style, cost);
@@ -249,17 +260,40 @@ private:
          return true;
         }
 
-      m_market->GetResolved(evaluated.resolved);
-      m_market->GetContext(evaluated.symbol_context);
-      evaluated.macro_modifier = CMacroBias::Modifier(*Cal(), candidate.direction, m_style,
-                                                      evaluated.resolved.canonical,
-                                                      evaluated.symbol_context.symbol_class,
-                                                      m_context.utc_time);
-      evaluated.smc_modifier = m_smc_enabled ?
-                               CSmcAnalyzer::Modifier(m_smc_last, candidate.direction,
-                                                      plan.entry, plan.sl) : 0;
       evaluated.pipeline_ok = true;
       return true;
+     }
+
+   void                    EmitShadowCandidate(const ENUM_ASG_PROFILE profile,
+                                               SProfileEvaluation &state,
+                                               SEvaluatedCandidate &evaluated,
+                                               const int bonus_auto)
+     {
+      if(!evaluated.raw_valid || evaluated.pipeline_ok ||
+         evaluated.reject_reason == ASG_REJECT_SL_RANGE)
+         return;
+      SScoreResult score;
+      ComputeCandidateScore(profile, state.regime, evaluated, bonus_auto, score);
+      evaluated.score = score;
+      state.score = score;
+      SStyleRules style_rules = CStylePresets::Get(m_style);
+      bool tf_mismatch = (style_rules.default_tf != m_context.signal_tf);
+      bool late = evaluated.candidate.chase;
+      int opposite_signal = m_registry.HasActiveOpposite(m_context.symbol,
+                                                         evaluated.candidate.direction,
+                                                         m_last_bar_time,
+                                                         PeriodSeconds(m_context.signal_tf),
+                                                         2);
+      int tags = CRiskTags::Build(profile, evaluated.candidate.direction, m_context.bias,
+                                  m_context.atr_ratio, m_context.rollover_risk,
+                                  m_context.bias_short_history, tf_mismatch, opposite_signal,
+                                  late, false, evaluated.decision.news_risk);
+      if(m_smc_enabled)
+         tags = tags | ASG_TAG_EXPERIMENTAL;
+      SSignal signal = BuildBaseSignal(profile, evaluated.strategy, evaluated.candidate,
+                                       evaluated.plan, evaluated.cost, score, state.regime, tags,
+                                       ASG_ORIGIN_SHADOW);
+      EmitShadow(signal, evaluated.reject_reason, evaluated.reject_text);
      }
 
    void                    ComputeCandidateScore(const ENUM_ASG_PROFILE profile,
@@ -539,6 +573,8 @@ private:
                       evaluated[reject_index].reject_text);
          else
             SetReject(state, ASG_REJECT_STRUCTURE, "No Auto strategy produced a setup");
+         for(int i = 0; i < evaluated_count; i++)
+            EmitShadowCandidate(profile, state, evaluated[i], 0);
          return;
         }
       if(buy_count > 0 && sell_count > 0)
@@ -597,6 +633,7 @@ private:
                            evaluated);
       if(!evaluated.raw_valid || !evaluated.pipeline_ok)
         {
+         EmitShadowCandidate(profile, state, evaluated, 0);
          SetReject(state, evaluated.reject_reason, evaluated.reject_text);
          return;
         }
