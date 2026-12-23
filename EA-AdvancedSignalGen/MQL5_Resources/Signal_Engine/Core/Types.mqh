@@ -49,6 +49,7 @@ struct SAsgConfig
    ENUM_ASG_PROFILE        default_profile;
    ENUM_ASG_STRATEGY       default_strategy;
    string                  auto_gate_file;
+   bool                    auto_allow_unapproved_tester;
    ENUM_ASG_STYLE          default_style;
    bool                    auto_resume;
    bool                    smc_enabled;

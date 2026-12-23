@@ -20,11 +20,11 @@ public:
 
    void                       SetFilterFlags(const int flags) { m_filter_flags = flags; }
 
-   virtual ENUM_ASG_STRATEGY Id(void) const { return ASG_STRATEGY_TREND_PULLBACK; }
-   virtual string             Name(void) const { return CStrategyPresets::S1Name(); }
+   virtual ENUM_ASG_STRATEGY Id(void) const override { return ASG_STRATEGY_TREND_PULLBACK; }
+   virtual string             Name(void) const override { return CStrategyPresets::S1Name(); }
 
    virtual bool               Evaluate(const CSignalContext &ctx, const ENUM_ASG_PROFILE profile,
-                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate)
+                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate) override
      {
       ClearCandidate(candidate, ASG_STRATEGY_TREND_PULLBACK);
       if(!ctx.ready)

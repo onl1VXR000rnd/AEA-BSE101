@@ -20,6 +20,8 @@
 #define ASG_STYLE_COUNT               4
 #define ASG_STRATEGY_COUNT            6
 #define ASG_SYMBOL_CLASS_COUNT        5
+#define ASG_SESSION_COUNT             5
+#define ASG_VIEW_COUNT                4
 #define ASG_AUTO_MAX_ROUTE            4
 #define ASG_AUTO_MERGE_BONUS          5
 #define ASG_AUTO_GATE_FILE_DEFAULT    "auto_gate_approvals.csv"
@@ -38,6 +40,9 @@
 #define ASG_WARMUP_TIMEOUT_SECONDS    120
 #define ASG_STALE_TICK_SECONDS        120
 #define ASG_HUD_REFRESH_MS            250
+#define ASG_PERF_TICK_BUDGET_US       1000
+#define ASG_PERF_BAR_BUDGET_US        50000
+#define ASG_PERF_OBJECT_LIMIT         800
 #define ASG_HUD_LOG_LINES             5
 #define ASG_HUD_LOG_MAX_CHARS         60
 #define ASG_HUD_LABEL_MAX_CHARS       63

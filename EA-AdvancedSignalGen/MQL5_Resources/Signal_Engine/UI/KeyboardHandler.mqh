@@ -52,6 +52,16 @@ public:
          ChartSetInteger(m_chart_id, CHART_SCALE, 0, m_last_chart_scale);
      }
 
+   bool                    ScaleIsRestored(void) const
+     {
+      if(!m_has_scale)
+         return true;
+      long scale = 0;
+      if(!ChartGetInteger(m_chart_id, CHART_SCALE, 0, scale))
+         return true;
+      return ((int)scale == m_last_chart_scale);
+     }
+
    ENUM_ASG_HOTKEY        ActionFor(const long key_code) const
      {
       if(key_code == ASG_VK_ESCAPE)

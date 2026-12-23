@@ -9,6 +9,7 @@
 #include "Enums.mqh"
 #include "Types.mqh"
 #include "Logger.mqh"
+#include "PerfMonitor.mqh"
 #include "StateStore.mqh"
 #include "../Config/Inputs.mqh"
 #include "../Config/ProfilePresets.mqh"
@@ -29,6 +30,7 @@
 #include "../Risk/LotCalculator.mqh"
 #include "../Alert/AlertManager.mqh"
 #include "../Scanner/ScannerEngine.mqh"
+#include "../Test/SelfTest.mqh"
 
 class CEngine : public IHudHost
   {
@@ -37,6 +39,7 @@ private:
    SAsgState               m_state;
    SAsgState               m_defaults;
    CLogger                 m_logger;
+   CPerfMonitor            m_perf;
    CScannerEngine          m_scanner;
    datetime                m_hud_calendar_refresh;
    bool                    m_scanner_inited;
@@ -153,7 +156,8 @@ private:
       else if(state == ASG_ENGINE_NEWS_PAUSE)
         {
          m_status_headline = "NEWS PAUSE";
-         m_status_detail = "News module arrives in Part 06.";
+         m_status_detail = (StringLen(detail) > 0) ? detail :
+                           "High-impact news window active; signals paused until it closes.";
         }
       else
         {
@@ -170,12 +174,15 @@ private:
             SetStatusForState(state, detail);
          return;
         }
+      ENUM_ASG_ENGINE_STATE previous = m_engine_state;
       m_engine_state = state;
       SetStatusForState(state, detail);
       if(state == ASG_ENGINE_STOPPED)
          m_logger.Info("Engine state: STOPPED");
       else if(state == ASG_ENGINE_WARMING_UP)
          m_logger.Info("Engine state: WARMING_UP");
+      else if(state == ASG_ENGINE_RUNNING && (previous == ASG_ENGINE_NEWS_PAUSE || previous == ASG_ENGINE_DATA_WAIT))
+         m_logger.Info("Engine resumed after " + StateShortLabel(previous));
       else if(state == ASG_ENGINE_RUNNING)
          m_logger.Info("Engine started, profile " + CProfilePresets::Name(m_state.profile) + " on " +
                        _Symbol + " " + CHudTabs::TimeframeText(_Period));
@@ -284,6 +291,29 @@ private:
         }
      }
 
+   void                    UpdateNewsPauseState(void)
+     {
+      if(m_engine_state != ASG_ENGINE_RUNNING && m_engine_state != ASG_ENGINE_NEWS_PAUSE)
+         return;
+      bool blocked = false;
+      CCalendarSource *calendar = m_signal_engine.Calendar();
+      if(calendar != NULL && calendar->Available())
+        {
+         STimeSnapshot time_snapshot;
+         m_market.GetTimeSnapshot(time_snapshot);
+         bool news_risk = false;
+         blocked = calendar->IsBlocked(m_state.profile, m_state.style, time_snapshot.utc_time, news_risk);
+        }
+      if(m_engine_state == ASG_ENGINE_RUNNING && blocked)
+        {
+         SetEngineState(ASG_ENGINE_NEWS_PAUSE, "News window active for this symbol; signals paused until it closes.");
+        }
+      else if(m_engine_state == ASG_ENGINE_NEWS_PAUSE && !blocked)
+        {
+         SetEngineState(ASG_ENGINE_RUNNING, "");
+        }
+     }
+
    void                    UpdateHudThrottled(const bool force)
      {
       if(!m_hud_enabled)
@@ -292,7 +322,9 @@ private:
       if(!force && m_last_hud_ms != 0 && (now - m_last_hud_ms) < ASG_HUD_REFRESH_MS)
          return;
       m_last_hud_ms = now;
+      ulong perf_start = m_perf.Begin();
       m_hud.UpdateDynamic();
+      m_perf.RecordHud(perf_start);
      }
 
 public:
@@ -321,6 +353,16 @@ public:
       m_logger.Init(m_config.debug_log);
       m_tester = (MQLInfoInteger(MQL_TESTER) != 0);
       m_visual = (MQLInfoInteger(MQL_VISUAL_MODE) != 0);
+      if(m_config.run_self_test)
+        {
+         int failures = CSelfTest::Run(GetPointer(m_logger));
+         if(failures > 0)
+           {
+            m_logger.Error(StringFormat("Self test failed with %d failure(s); initialization aborted", failures));
+            return INIT_FAILED;
+           }
+         m_logger.Info("Self test passed");
+        }
 
       BuildDefaults();
       m_state = m_defaults;
@@ -398,6 +440,7 @@ public:
       m_scanner.Deinit();
       m_signal_engine.Deinit();
       m_market.Deinit();
+      m_perf.Log(GetPointer(m_logger), ChartID());
       EventKillTimer();
       m_logger.Deinit();
       m_initialized = false;
@@ -624,9 +667,13 @@ public:
      {
       if(!m_market.IsNewBar())
          return;
+      ulong perf_start = m_perf.Begin();
       m_market.ConsumeNewBar();
       if(m_engine_state != ASG_ENGINE_RUNNING)
+        {
+         m_perf.RecordBar(perf_start);
          return;
+        }
       int emitted = m_signal_engine.OnClosedBar();
       for(int i = 0; i < m_signal_engine.PendingCount(); i++)
         {
@@ -652,6 +699,7 @@ public:
       if(emitted > 0)
          m_logger.Info(StringFormat("Signal bar complete: %d new signal(s)", emitted));
       m_status_detail = m_signal_engine.LatestSummary(m_state.profile);
+      m_perf.RecordBar(perf_start);
      }
 
    void                    TrackerOnTick(void)
@@ -689,15 +737,18 @@ public:
          m_warned_not_visual = true;
          m_logger.Info("Visual mode is off; HUD updates are suspended until visual mode is enabled.");
         }
+      ulong tick_start = m_perf.Begin();
       m_market.OnTick();
       if(m_engine_state == ASG_ENGINE_WARMING_UP)
          CheckWarmup();
       UpdateDataWaitState();
+      UpdateNewsPauseState();
       ProcessSignalBar();
       TrackerOnTick();
       m_alerts.OnTick();
       AlertsOnTick();
-      UpdateHudThrottled(m_tester || m_visual);
+      UpdateHudThrottled(false);
+      m_perf.RecordTick(tick_start);
      }
 
    void                    OnTimer(void)
@@ -708,6 +759,7 @@ public:
       if(m_engine_state == ASG_ENGINE_WARMING_UP)
          CheckWarmup();
       UpdateDataWaitState();
+      UpdateNewsPauseState();
       ProcessSignalBar();
       m_alerts.OnTick();
       AlertsOnTick();

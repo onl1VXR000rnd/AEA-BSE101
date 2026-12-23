@@ -99,11 +99,11 @@ public:
       return (last_utc >= range_end && last_utc < window_end);
      }
 
-   virtual ENUM_ASG_STRATEGY  Id(void) const { return ASG_STRATEGY_SESSION_BREAK; }
-   virtual string             Name(void) const { return "S4 Session Breakout"; }
+   virtual ENUM_ASG_STRATEGY  Id(void) const override { return ASG_STRATEGY_SESSION_BREAK; }
+   virtual string             Name(void) const override { return "S4 Session Breakout"; }
 
    virtual void               OnSignalEmitted(const ENUM_ASG_PROFILE profile,
-                                              const ENUM_ASG_DIRECTION direction)
+                                              const ENUM_ASG_DIRECTION direction) override
      {
       int p = (int)profile;
       if(p < 0 || p >= ASG_PROFILE_COUNT)
@@ -123,7 +123,7 @@ public:
      }
 
    virtual bool               Evaluate(const CSignalContext &ctx, const ENUM_ASG_PROFILE profile,
-                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate)
+                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate) override
      {
       if(!ctx.ready)
          return false;

@@ -889,6 +889,12 @@ public:
 
    void                    OnChartResize(void)
      {
+      if(m_restore_scale_pending)
+        {
+         m_keyboard.RestoreChartScale();
+         if(m_keyboard.ScaleIsRestored())
+            m_restore_scale_pending = false;
+        }
       RequestLayout();
      }
 
@@ -939,7 +945,7 @@ public:
             Persist();
             Rebuild();
            }
-         m_keyboard.CaptureChartScale();
+         m_keyboard.RestoreChartScale();
          return;
         }
       m_keyboard.CaptureChartScale();
@@ -1203,7 +1209,8 @@ public:
       if(m_restore_scale_pending)
         {
          m_keyboard.RestoreChartScale();
-         m_restore_scale_pending = false;
+         if(m_keyboard.ScaleIsRestored())
+            m_restore_scale_pending = false;
         }
 
       color state_color = CTheme::StateColor(m_snapshot.engine_state);

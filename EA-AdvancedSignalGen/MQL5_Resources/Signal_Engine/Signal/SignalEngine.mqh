@@ -463,11 +463,17 @@ private:
                                                const bool news_blocked, const bool news_risk)
      {
       bool s4_window = m_s4.IsWindowActive(m_context, profile);
+      bool bypass_gate = AutoGateBypassActive();
       SAutoRoute route;
       CAutoRouter::Build(profile, state.regime, s4_window, m_style, m_context.symbol_class,
-                         GetPointer(m_gate), route);
+                         GetPointer(m_gate), route, bypass_gate);
       if(route.count == 0)
         {
+         if(state.regime == ASG_REGIME_SHOCK)
+           {
+            SetReject(state, ASG_REJECT_REGIME, "Shock regime blocks new entries");
+            return;
+           }
          SetReject(state, ASG_REJECT_GATE, "AUTO: NO APPROVED STRATEGY");
          return;
         }
@@ -656,6 +662,11 @@ public:
       m_context.Clear();
       if(m_external_calendar == NULL)
          m_calendar.Reset();
+     }
+
+   bool                    AutoGateBypassActive(void) const
+     {
+      return (m_config.auto_allow_unapproved_tester && MQLInfoInteger(MQL_TESTER) != 0);
      }
 
    void                    ResetSmcAnalysis(void)

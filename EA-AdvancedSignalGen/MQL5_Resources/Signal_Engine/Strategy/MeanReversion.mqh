@@ -13,11 +13,11 @@
 class CMeanReversion : public IStrategy
   {
 public:
-   virtual ENUM_ASG_STRATEGY  Id(void) const { return ASG_STRATEGY_MEAN_REVERSION; }
-   virtual string             Name(void) const { return "S3 Mean Reversion"; }
+   virtual ENUM_ASG_STRATEGY  Id(void) const override { return ASG_STRATEGY_MEAN_REVERSION; }
+   virtual string             Name(void) const override { return "S3 Mean Reversion"; }
 
    virtual bool               Evaluate(const CSignalContext &ctx, const ENUM_ASG_PROFILE profile,
-                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate)
+                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate) override
      {
       if(!ctx.ready)
          return false;

@@ -29,11 +29,11 @@ public:
       ArrayInitialize(m_guard_dir, ASG_DIRECTION_NONE);
      }
 
-   virtual ENUM_ASG_STRATEGY  Id(void) const { return ASG_STRATEGY_DONCHIAN; }
-   virtual string             Name(void) const { return "S2 Donchian Breakout"; }
+   virtual ENUM_ASG_STRATEGY  Id(void) const override { return ASG_STRATEGY_DONCHIAN; }
+   virtual string             Name(void) const override { return "S2 Donchian Breakout"; }
 
    virtual void               OnSignalEmitted(const ENUM_ASG_PROFILE profile,
-                                              const ENUM_ASG_DIRECTION direction)
+                                              const ENUM_ASG_DIRECTION direction) override
      {
       int p = (int)profile;
       if(p < 0 || p >= ASG_PROFILE_COUNT)
@@ -43,7 +43,7 @@ public:
      }
 
    virtual bool               Evaluate(const CSignalContext &ctx, const ENUM_ASG_PROFILE profile,
-                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate)
+                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate) override
      {
       if(!ctx.ready)
          return false;

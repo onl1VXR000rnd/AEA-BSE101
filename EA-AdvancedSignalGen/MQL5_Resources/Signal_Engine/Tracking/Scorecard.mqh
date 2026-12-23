@@ -56,10 +56,10 @@ class CScorecard
 private:
    SStatsBucket            m_overall;
    SStatsBucket            m_profile[ASG_PROFILE_COUNT];
-   SStatsBucket            m_session[5];
+   SStatsBucket            m_session[ASG_SESSION_COUNT];
    SStatsBucket            m_strategy[ASG_STRATEGY_COUNT];
    SStatsBucket            m_style[ASG_STYLE_COUNT];
-   SStatsBucket            m_view[4];
+   SStatsBucket            m_view[ASG_VIEW_COUNT];
 
    static void             ClearBucket(SStatsBucket &bucket)
      {
@@ -183,13 +183,13 @@ public:
       ClearBucket(m_overall);
       for(int i = 0; i < ASG_PROFILE_COUNT; i++)
          ClearBucket(m_profile[i]);
-      for(int i = 0; i < 5; i++)
+      for(int i = 0; i < ASG_SESSION_COUNT; i++)
          ClearBucket(m_session[i]);
       for(int i = 0; i < ASG_STRATEGY_COUNT; i++)
          ClearBucket(m_strategy[i]);
       for(int i = 0; i < ASG_STYLE_COUNT; i++)
          ClearBucket(m_style[i]);
-      for(int i = 0; i < 4; i++)
+      for(int i = 0; i < ASG_VIEW_COUNT; i++)
          ClearBucket(m_view[i]);
      }
 
@@ -204,7 +204,7 @@ public:
       if(p >= 0 && p < ASG_PROFILE_COUNT)
          Push(m_profile[p], record, result_r, result_tp2);
       int s = (int)record.session;
-      if(s >= 0 && s < 5)
+      if(s >= 0 && s < ASG_SESSION_COUNT)
          Push(m_session[s], record, result_r, result_tp2);
       int st = (int)record.strategy;
       if(st >= 0 && st < ASG_STRATEGY_COUNT)
@@ -213,7 +213,7 @@ public:
       if(sy >= 0 && sy < ASG_STYLE_COUNT)
          Push(m_style[sy], record, result_r, result_tp2);
       int view = ViewIndex(record);
-      if(view >= 0 && view < 4)
+      if(view >= 0 && view < ASG_VIEW_COUNT)
          Push(m_view[view], record, result_r, result_tp2);
      }
 

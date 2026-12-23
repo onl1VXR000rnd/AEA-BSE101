@@ -113,11 +113,11 @@ private:
      }
 
 public:
-   virtual ENUM_ASG_STRATEGY  Id(void) const { return ASG_STRATEGY_PRICE_ACTION; }
-   virtual string             Name(void) const { return "S5 Price Action S/R"; }
+   virtual ENUM_ASG_STRATEGY  Id(void) const override { return ASG_STRATEGY_PRICE_ACTION; }
+   virtual string             Name(void) const override { return "S5 Price Action S/R"; }
 
    virtual bool               Evaluate(const CSignalContext &ctx, const ENUM_ASG_PROFILE profile,
-                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate)
+                                       const ENUM_ASG_REGIME regime, SSignalCandidate &candidate) override
      {
       if(!ctx.ready)
          return false;

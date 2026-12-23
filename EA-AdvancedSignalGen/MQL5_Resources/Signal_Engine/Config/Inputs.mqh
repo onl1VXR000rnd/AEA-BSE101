@@ -15,6 +15,7 @@ input bool               InpAutoResume         = false;
 
 input group "Auto Mode"
 input string             InpAutoGateFile       = ASG_AUTO_GATE_FILE_DEFAULT;
+input bool               InpAutoAllowUnapprovedInTester = false;
 
 input group "SMC"
 input bool               InpSmcEnabled         = false;
@@ -66,6 +67,7 @@ SAsgConfig BuildRuntimeConfig(void)
    cfg.default_profile        = InpProfile;
    cfg.default_strategy       = InpStrategy;
    cfg.auto_gate_file         = InpAutoGateFile;
+   cfg.auto_allow_unapproved_tester = InpAutoAllowUnapprovedInTester;
    cfg.default_style          = InpStyle;
    cfg.auto_resume            = InpAutoResume;
    cfg.smc_enabled            = InpSmcEnabled;

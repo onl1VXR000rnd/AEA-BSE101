@@ -107,15 +107,19 @@ public:
    static void             Build(const ENUM_ASG_PROFILE profile, const ENUM_ASG_REGIME regime,
                                  const bool s4_window_active, const ENUM_ASG_STYLE style,
                                  const ENUM_ASG_SYMBOL_CLASS symbol_class,
-                                 CGateRegistry *gate, SAutoRoute &route)
+                                 CGateRegistry *gate, SAutoRoute &route,
+                                 const bool bypass_gate = false)
      {
       route.count = 0;
       route.require_grade_a = false;
-      if(regime == ASG_REGIME_SHOCK || gate == NULL)
+      if(regime == ASG_REGIME_SHOCK || (gate == NULL && !bypass_gate))
          return;
 
       BuildBaseRoute(profile, regime, route);
       ApplySessionWindow(s4_window_active, route);
+
+      if(bypass_gate)
+         return;
 
       SAutoRoute filtered;
       filtered.count = 0;

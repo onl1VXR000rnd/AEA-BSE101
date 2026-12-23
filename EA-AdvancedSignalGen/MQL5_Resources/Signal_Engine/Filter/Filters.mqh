@@ -12,8 +12,8 @@
 class CFilterCost : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "COST"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "COST"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_COST) == 0)
@@ -36,8 +36,8 @@ public:
 class CFilterNews : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "NEWS"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "NEWS"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_NEWS) == 0)
@@ -56,8 +56,8 @@ public:
 class CFilterSession : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "SESSION"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "SESSION"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_SESSION) == 0)
@@ -73,8 +73,8 @@ public:
 class CFilterHtfTrend : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "HTF_TREND"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "HTF_TREND"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_HTF) == 0)
@@ -102,8 +102,8 @@ public:
 class CFilterAdx : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "ADX"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "ADX"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_ADX) == 0)
@@ -122,8 +122,8 @@ public:
 class CFilterVolatility : public CFilterBase
   {
 public:
-   virtual string             Name(void) const { return "VOLATILITY"; }
-   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision)
+   virtual string             Name(void) const override { return "VOLATILITY"; }
+   virtual bool               Check(const SFilterRequest &request, SFilterDecision &decision) override
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_VOLATILITY) == 0)

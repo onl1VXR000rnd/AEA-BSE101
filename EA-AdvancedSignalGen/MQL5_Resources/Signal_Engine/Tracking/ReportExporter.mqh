@@ -39,23 +39,27 @@ private:
       return true;
      }
 
-   static void             WriteLine(const string file_name, const string header, const string line)
+   static bool             WriteLine(const string file_name, const string header, const string line)
      {
       if(!EnsureCommonFolder())
-         return;
+         return false;
       string path = ASG_SIGNALS_FOLDER + "\\" + file_name;
       bool exists = (FileIsExist(path, FILE_COMMON) &&
                      FileSize(path, FILE_COMMON) > 0);
       int handle = FileOpen(path, FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON |
                             FILE_SHARE_READ | FILE_SHARE_WRITE);
       if(handle == INVALID_HANDLE)
-         return;
+         return false;
       FileSeek(handle, 0, SEEK_END);
+      bool ok = true;
       if(!exists && StringLen(header) > 0)
-         FileWriteString(handle, header + "\r\n");
-      FileWriteString(handle, line + "\r\n");
-      FileFlush(handle);
+         ok = (FileWriteString(handle, header + "\r\n") >= 0);
+      if(ok)
+         ok = (FileWriteString(handle, line + "\r\n") >= 0);
+      if(ok)
+         FileFlush(handle);
       FileClose(handle);
+      return ok;
      }
 
 public:
@@ -105,8 +109,7 @@ public:
                     IntegerToString(record.mod_smc) + "," +
                     CsvEscape(record.smc_summary) + "," +
                     ASG_VERSION;
-      WriteLine(file_name, header, line);
-      return true;
+      return WriteLine(file_name, header, line);
      }
 
    static bool             AppendReject(const string symbol, const ENUM_TIMEFRAMES timeframe,
@@ -119,8 +122,7 @@ public:
                     symbol + "," + TimeframeLabel(timeframe) + "," +
                     CProfilePresets::Name(profile) + "," +
                     IntegerToString((int)reason) + "," + CsvEscape(text);
-      WriteLine(file_name, header, line);
-      return true;
+      return WriteLine(file_name, header, line);
      }
 
    static bool             ExportMetrics(const SScorecard &scorecard, const string symbol,
@@ -132,21 +134,23 @@ public:
       SScoreMetrics metrics;
       scorecard.Overall(metrics);
       string line = "OVERALL,ALL," + MetricsLine(metrics);
-      WriteLine(file_name, header, line);
+      bool ok = WriteLine(file_name, header, line);
       for(int p = 0; p < ASG_PROFILE_COUNT; p++)
         {
          ENUM_ASG_PROFILE profile = (ENUM_ASG_PROFILE)p;
          scorecard.ByProfile(profile, metrics);
          string row = "PROFILE," + CProfilePresets::Name(profile) + "," + MetricsLine(metrics);
-         WriteLine(file_name, "", row);
+         if(!WriteLine(file_name, "", row))
+            ok = false;
         }
-      for(int s = 0; s < 5; s++)
+      for(int s = 0; s < ASG_SESSION_COUNT; s++)
         {
          scorecard.BySession((ENUM_ASG_SESSION)s, metrics);
          string row = "SESSION," + IntegerToString(s) + "," + MetricsLine(metrics);
-         WriteLine(file_name, "", row);
+         if(!WriteLine(file_name, "", row))
+            ok = false;
         }
-      return true;
+      return ok;
      }
 
    static string           MetricsLine(const SScoreMetrics &metrics)
