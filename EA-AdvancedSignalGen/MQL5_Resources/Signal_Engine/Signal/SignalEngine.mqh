@@ -14,6 +14,11 @@
 #include "../Market/MarketLayer.mqh"
 #include "../Strategy/RegimeDetector.mqh"
 #include "../Strategy/TrendPullback.mqh"
+#include "../Strategy/DonchianBreakout.mqh"
+#include "../Strategy/MeanReversion.mqh"
+#include "../Strategy/SessionBreakout.mqh"
+#include "../Strategy/PriceActionSR.mqh"
+#include "../Smc/SmcAnalyzer.mqh"
 #include "../Filter/FilterChain.mqh"
 #include "../Fundamental/CalendarSource.mqh"
 #include "../Fundamental/MacroBias.mqh"
@@ -44,8 +49,17 @@ private:
    CRegimeDetector         m_regime;
    CSignalRegistry         m_registry;
    CTrendPullback          m_strategy;
+   CDonchianBreakout       m_s2;
+   CMeanReversion          m_s3;
+   CSessionBreakout        m_s4;
+   CPriceActionSR          m_s5;
+   CSmcAnalyzer            m_smc;
+   SSmcAnalysis            m_smc_last;
+   bool                    m_smc_enabled;
+   ENUM_ASG_STRATEGY       m_strategy_id;
    CFilterChain            m_filters;
    CCalendarSource         m_calendar;
+   CCalendarSource        *m_external_calendar;
    ENUM_ASG_STYLE          m_style;
    ENUM_ASG_PROFILE        m_active_profile;
    int                     m_filter_flags;
@@ -88,7 +102,7 @@ private:
       AddPending(shadow);
       if(m_logger != NULL)
          m_logger.Info(StringFormat("SHADOW %s %s: %s", CProfilePresets::Name(shadow.profile),
-                                    CStrategyPresets::S1Name(), text));
+                                    CStrategyPresets::StrategyName(m_strategy_id), text));
      }
 
    SSignal                 BuildBaseSignal(const ENUM_ASG_PROFILE profile,
@@ -104,7 +118,7 @@ private:
       signal.bar_time = m_last_bar_time;
       signal.bar_time_utc = m_context.utc_time;
       signal.profile = profile;
-      signal.strategy = ASG_STRATEGY_TREND_PULLBACK;
+      signal.strategy = m_strategy_id;
       signal.style = m_style;
       signal.direction = candidate.direction;
       signal.pattern = candidate.pattern;
@@ -123,7 +137,8 @@ private:
       signal.bonus_auto = score.bonus_auto;
       signal.score = score.score;
       signal.grade = score.grade;
-      signal.smc_enabled = m_config.smc_enabled;
+      signal.smc_enabled = m_smc_enabled;
+      signal.smc_summary = m_smc_last.summary;
       signal.bias = m_context.bias;
       signal.momentum = m_context.momentum;
       signal.regime = regime;
@@ -155,7 +170,7 @@ private:
       SS1Rules s1 = CStrategyPresets::S1(profile);
 
       bool news_risk = false;
-      bool news_blocked = m_calendar.IsBlocked(profile, m_style, m_context.utc_time, news_risk);
+      bool news_blocked = Cal()->IsBlocked(profile, m_style, m_context.utc_time, news_risk);
 
       if(state.regime == ASG_REGIME_SHOCK)
         {
@@ -164,16 +179,36 @@ private:
         }
 
       SSignalCandidate candidate;
-      if(!m_strategy.Evaluate(m_context, profile, state.regime, candidate))
+      candidate.style = m_style;
+      bool candidate_ok = false;
+      if(m_strategy_id == ASG_STRATEGY_DONCHIAN)
+         candidate_ok = m_s2.Evaluate(m_context, profile, state.regime, candidate);
+      else if(m_strategy_id == ASG_STRATEGY_MEAN_REVERSION)
+         candidate_ok = m_s3.Evaluate(m_context, profile, state.regime, candidate);
+      else if(m_strategy_id == ASG_STRATEGY_SESSION_BREAK)
+         candidate_ok = m_s4.Evaluate(m_context, profile, state.regime, candidate);
+      else if(m_strategy_id == ASG_STRATEGY_PRICE_ACTION)
+         candidate_ok = m_s5.Evaluate(m_context, profile, state.regime, candidate);
+      else
+         candidate_ok = m_strategy.Evaluate(m_context, profile, state.regime, candidate);
+      if(!candidate_ok)
         {
          SetReject(state, candidate.reject_reason, candidate.reject_text);
          return;
         }
 
       STradePlan plan;
-      if(!CTradePlan::Build(candidate.direction, candidate.entry, candidate.anchor,
-                            m_context.spread_price, m_context.atr, m_style,
-                            s1.sl_buffer_atr, m_context.digits, plan))
+      double buffer_atr = (m_strategy_id == ASG_STRATEGY_TREND_PULLBACK) ? s1.sl_buffer_atr :
+                                                                           candidate.sl_buffer_atr;
+      bool plan_ok = candidate.custom_plan ?
+                     CTradePlan::BuildCustom(candidate.direction, candidate.entry,
+                                             candidate.custom_sl, candidate.custom_tp1,
+                                             candidate.custom_tp2, m_context.spread_price,
+                                             m_context.atr, m_style, m_context.digits, plan) :
+                     CTradePlan::Build(candidate.direction, candidate.entry, candidate.anchor,
+                                       m_context.spread_price, m_context.atr, m_style,
+                                       buffer_atr, m_context.digits, plan);
+      if(!plan_ok)
         {
          SetReject(state, ASG_REJECT_SL_RANGE, plan.reason);
          return;
@@ -221,15 +256,17 @@ private:
       m_market->GetResolved(resolved);
       m_market->GetContext(symbol_context);
 
-      double macro_modifier = CMacroBias::Modifier(m_calendar, candidate.direction, m_style,
+      double macro_modifier = CMacroBias::Modifier(*Cal(), candidate.direction, m_style,
                                                    resolved.canonical, symbol_context.symbol_class,
                                                    m_context.utc_time);
       SScoreResult score;
-      CScoreEngine::Compute(profile, m_style, candidate.direction, m_context.bias, state.regime,
-                            candidate.body_ratio, candidate.close_position,
-                            candidate.ema20_location_atr, m_context.atr_ratio, m_context.session,
-                            symbol_context.symbol_class, resolved.canonical,
-                            (int)macro_modifier, 0, 0, score);
+      int smc_modifier = m_smc_enabled ? CSmcAnalyzer::Modifier(m_smc_last, candidate.direction,
+                                                                plan.entry, plan.sl) : 0;
+      CScoreEngine::Compute(profile, m_style, m_strategy_id, candidate.direction, m_context.bias,
+                            m_context.adx_bias, state.regime, candidate.body_ratio,
+                            candidate.close_position, candidate.ema20_location_atr,
+                            m_context.atr_ratio, m_context.session, symbol_context.symbol_class,
+                            resolved.canonical, (int)macro_modifier, smc_modifier, 0, score);
       state.score = score;
 
       SStyleRules style_rules = CStylePresets::Get(m_style);
@@ -244,6 +281,8 @@ private:
       int tags = CRiskTags::Build(profile, candidate.direction, m_context.bias,
                                   m_context.atr_ratio, m_context.rollover_risk, short_history,
                                   tf_mismatch, opposite_signal, late, false, news_risk);
+      if(m_smc_enabled)
+         tags = tags | ASG_TAG_EXPERIMENTAL;
 
       ENUM_ASG_ORIGIN origin = (profile == m_active_profile) ? ASG_ORIGIN_LIVE :
                                                                  ASG_ORIGIN_PARALLEL;
@@ -311,7 +350,7 @@ private:
          m_logger.Signal(StringFormat("%s #%s %s %s | score %d %s | entry %s SL %s TP1 %s TP2 %s",
                                       direction_text, m_registry.FormatId(signal.id),
                                       CProfilePresets::Name(profile),
-                                      CStrategyPresets::S1Name(), signal.score,
+                                      CStrategyPresets::StrategyName(m_strategy_id), signal.score,
                                       CScoreEngine::GradeText(signal.grade),
                                       DoubleToString(signal.entry, m_context.digits),
                                       DoubleToString(signal.sl, m_context.digits),
@@ -325,7 +364,11 @@ public:
      {
       m_market = NULL;
       m_logger = NULL;
+      m_external_calendar = NULL;
       m_style = ASG_STYLE_DAY;
+      m_strategy_id = ASG_STRATEGY_TREND_PULLBACK;
+      m_smc_enabled = false;
+      ResetSmcAnalysis();
       m_active_profile = ASG_PROFILE_STANDARD;
       m_filter_flags = ASG_FILTER_DEFAULT_MASK;
       m_last_bar_time = 0;
@@ -347,9 +390,15 @@ public:
       m_active_profile = (market != NULL) ? market->Profile() : config.default_profile;
       m_registry.Init(ASG_SIGNAL_HISTORY_LIMIT);
       m_regime.Reset();
-      m_calendar.Reset();
+      if(m_external_calendar == NULL)
+         m_calendar.Reset();
       m_filters.ResetCounters();
       m_strategy.SetFilterFlags(m_filter_flags);
+      m_strategy_id = config.default_strategy;
+      m_smc_enabled = config.smc_enabled;
+      m_s2.Reset();
+      m_s4.Reset();
+      ResetSmcAnalysis();
       m_last_bar_time = 0;
       m_evaluated_bars = 0;
       m_emitted_signals = 0;
@@ -364,11 +413,42 @@ public:
       m_initialized = false;
       m_market = NULL;
       m_context.Clear();
-      m_calendar.Reset();
+      if(m_external_calendar == NULL)
+         m_calendar.Reset();
+     }
+
+   void                    ResetSmcAnalysis(void)
+     {
+      ZeroMemory(m_smc_last);
+      m_smc_last.summary = "NONE";
      }
 
    void                    SetStyle(const ENUM_ASG_STYLE style) { m_style = style; }
    void                    SetProfile(const ENUM_ASG_PROFILE profile) { m_active_profile = profile; }
+
+   void                    SetStrategy(const ENUM_ASG_STRATEGY strategy)
+     {
+      if(strategy < ASG_STRATEGY_TREND_PULLBACK || strategy >= ASG_STRATEGY_COUNT)
+         return;
+      if(m_strategy_id == strategy)
+         return;
+      m_strategy_id = strategy;
+      m_regime.Reset();
+      m_s2.Reset();
+      m_s4.Reset();
+     }
+
+   ENUM_ASG_STRATEGY       Strategy(void) const { return m_strategy_id; }
+
+   void                    SetSmcEnabled(const bool enabled)
+     {
+      m_smc_enabled = enabled;
+      if(!enabled)
+         m_smc_last.mod_smc = 0;
+     }
+
+   bool                    SmcEnabled(void) const { return m_smc_enabled; }
+   void                    SmcCopy(SSmcAnalysis &out) const { out = m_smc_last; }
 
    void                    SetFilterFlags(const int flags)
      {
@@ -382,7 +462,9 @@ public:
    int                     EmittedSignals(void) const { return m_emitted_signals; }
    int                     ShadowSignals(void) const { return m_shadow_signals; }
    int                     SignalCount(void) const { return m_registry.Count(); }
-   CCalendarSource        *Calendar(void) { return &m_calendar; }
+   void                    SetCalendar(CCalendarSource *source) { m_external_calendar = source; }
+   CCalendarSource        *Cal(void) { return (m_external_calendar != NULL) ? m_external_calendar : &m_calendar; }
+   CCalendarSource        *Calendar(void) { return Cal(); }
    const CSignalContext   *Context(void) const { return &m_context; }
    CSignalRegistry        *Registry(void) { return &m_registry; }
 
@@ -397,15 +479,6 @@ public:
      }
 
    void                    ClearPending(void) { m_pending_count = 0; }
-
-   bool                    Latest(const ENUM_ASG_PROFILE profile, SProfileEvaluation &evaluation) const
-     {
-      int index = (int)profile;
-      if(index < 0 || index >= ASG_PROFILE_COUNT)
-         return false;
-      evaluation = m_latest[index];
-      return true;
-     }
 
    int                     OnClosedBar(void)
      {
@@ -436,11 +509,13 @@ public:
          m_market->GetResolved(resolved);
          m_market->GetContext(symbol_context);
          int offset_seconds = (int)((long)TimeTradeServer() - (long)TimeGMT());
-         m_news_available = m_calendar.Refresh(resolved.canonical, symbol_context.symbol_class,
+         m_news_available = Cal()->Refresh(resolved.canonical, symbol_context.symbol_class,
                                                m_context.utc_time, offset_seconds, false);
         }
       m_last_bar_time = bar_time;
       m_evaluated_bars++;
+      CSmcAnalyzer::Analyze(m_context.rates, ArraySize(m_context.rates), m_context.atr,
+                            m_smc_last);
 
       int emitted = 0;
       for(int p = 0; p < ASG_PROFILE_COUNT; p++)

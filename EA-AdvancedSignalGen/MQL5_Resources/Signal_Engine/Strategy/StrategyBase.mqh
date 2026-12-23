@@ -12,6 +12,7 @@ struct SSignalCandidate
   {
    bool                    valid;
    ENUM_ASG_STRATEGY       strategy;
+   ENUM_ASG_STYLE          style;
    ENUM_ASG_DIRECTION      direction;
    ENUM_ASG_PATTERN        pattern;
    double                  entry;
@@ -25,6 +26,12 @@ struct SSignalCandidate
    datetime                pullback_token;
    bool                    strict_trigger;
    bool                    chase;
+   bool                    custom_plan;
+   double                  custom_sl;
+   double                  custom_tp1;
+   double                  custom_tp2;
+   double                  sl_buffer_atr;
+   datetime                guard_token;
    ENUM_ASG_REJECT_REASON  reject_reason;
    string                  reject_text;
   };
@@ -41,6 +48,8 @@ public:
       ClearCandidate(candidate, ASG_STRATEGY_TREND_PULLBACK);
       return false;
      }
+   virtual void               OnSignalEmitted(const ENUM_ASG_PROFILE profile,
+                                              const ENUM_ASG_DIRECTION direction) { }
 
 protected:
    static void             ClearCandidate(SSignalCandidate &candidate,
@@ -61,6 +70,12 @@ protected:
       candidate.pullback_token = 0;
       candidate.strict_trigger = false;
       candidate.chase = false;
+      candidate.custom_plan = false;
+      candidate.custom_sl = 0.0;
+      candidate.custom_tp1 = 0.0;
+      candidate.custom_tp2 = 0.0;
+      candidate.sl_buffer_atr = 0.0;
+      candidate.guard_token = 0;
       candidate.reject_reason = ASG_REJECT_NONE;
       candidate.reject_text = "";
      }

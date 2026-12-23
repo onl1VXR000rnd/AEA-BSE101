@@ -16,6 +16,8 @@ public:
    bool                    ready;
    string                  error;
    string                  symbol;
+   string                  canonical;
+   ENUM_ASG_SYMBOL_CLASS   symbol_class;
    ENUM_TIMEFRAMES         signal_tf;
    ENUM_TIMEFRAMES         bias_tf;
    datetime                server_time;
@@ -31,6 +33,7 @@ public:
    double                  atr;
    double                  atr_ratio;
    double                  adx;
+   double                  adx_bias;
    double                  adx_max_10;
    double                  adx_prev_3;
    double                  ema20;
@@ -44,6 +47,17 @@ public:
    bool                    bias_short_history;
    int                     signal_bars;
    int                     bias_bars;
+   bool                    oscillators_ready;
+   double                  rsi;
+   double                  rsi_prev;
+   double                  bb_mid;
+   double                  bb_upper;
+   double                  bb_lower;
+   double                  bb_mid_prev;
+   double                  bb_upper_prev;
+   double                  bb_lower_prev;
+   double                  bb_width_atr;
+   double                  bb_width_prev_atr;
 
    MqlRates                rates[];
    MqlRates                bias_rates[];
@@ -59,6 +73,8 @@ public:
       ready              = false;
       error              = "";
       symbol             = "";
+      canonical          = "";
+      symbol_class       = ASG_CLASS_OTHER;
       signal_tf          = PERIOD_CURRENT;
       bias_tf            = PERIOD_CURRENT;
       server_time        = 0;
@@ -74,6 +90,7 @@ public:
       atr                = 0.0;
       atr_ratio          = 1.0;
       adx                = 0.0;
+      adx_bias           = 0.0;
       adx_max_10         = 0.0;
       adx_prev_3         = 0.0;
       ema20              = 0.0;
@@ -87,6 +104,17 @@ public:
       bias_short_history = true;
       signal_bars        = 0;
       bias_bars          = 0;
+      oscillators_ready  = false;
+      rsi                = 0.0;
+      rsi_prev           = 0.0;
+      bb_mid             = 0.0;
+      bb_upper           = 0.0;
+      bb_lower           = 0.0;
+      bb_mid_prev        = 0.0;
+      bb_upper_prev      = 0.0;
+      bb_lower_prev      = 0.0;
+      bb_width_atr       = 0.0;
+      bb_width_prev_atr  = 0.0;
       ArrayResize(rates, 0);
       ArrayResize(bias_rates, 0);
       ArrayResize(ema20_series, 0);
@@ -96,7 +124,7 @@ public:
      }
 
    int                     LastIndex(void) const { return ArraySize(rates) - 1; }
-   int                     ClosedIndex(void) const { return ArraySize(rates) - 2; }
+   int                     ClosedIndex(void) const { return ArraySize(rates) - 1; }
 
    double                  BarRange(const int shift) const
      {
@@ -175,6 +203,8 @@ public:
         }
 
       symbol         = resolved.broker_symbol;
+      canonical      = resolved.canonical;
+      symbol_class   = symbol_context.symbol_class;
       signal_tf      = market->ChartTimeframe();
       bias_tf        = market->BiasTimeframe();
       server_time    = time_snapshot.server_time;
@@ -265,6 +295,9 @@ public:
 
       adx = adx_series[adx_count - 2];
       adx_prev_3 = adx_series[adx_count - 5];
+      double adx_bias_value = 0.0;
+      if(pool->ReadAdx(symbol, bias_tf, 14, 1, adx_bias_value))
+         adx_bias = adx_bias_value;
       adx_max_10 = adx;
       for(int j = 2; j <= 10; j++)
         {
@@ -293,6 +326,42 @@ public:
          bias = ASG_BIAS_BEARISH;
       else
          bias = ASG_BIAS_UNCERTAIN;
+
+      double rsi_now = 0.0;
+      double rsi_before = 0.0;
+      double mid_now = 0.0;
+      double upper_now = 0.0;
+      double lower_now = 0.0;
+      double mid_before = 0.0;
+      double upper_before = 0.0;
+      double lower_before = 0.0;
+      double mid_six = 0.0;
+      double upper_six = 0.0;
+      double lower_six = 0.0;
+      if(pool->ReadRsi(symbol, signal_tf, 14, 1, rsi_now) &&
+         pool->ReadRsi(symbol, signal_tf, 14, 2, rsi_before) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 1, mid_now) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 1, upper_now) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 1, lower_now) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 2, mid_before) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 2, upper_before) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 2, lower_before) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 0, 6, mid_six) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 1, 6, upper_six) &&
+         pool->ReadBands(symbol, signal_tf, 20, 2.0, 2, 6, lower_six))
+        {
+         rsi = rsi_now;
+         rsi_prev = rsi_before;
+         bb_mid = mid_now;
+         bb_upper = upper_now;
+         bb_lower = lower_now;
+         bb_mid_prev = mid_before;
+         bb_upper_prev = upper_before;
+         bb_lower_prev = lower_before;
+         bb_width_atr = (upper_now - lower_now) / atr;
+         bb_width_prev_atr = (upper_six - lower_six) / atr;
+         oscillators_ready = true;
+        }
 
       if(bias == ASG_BIAS_BULLISH && ema20_slope > 0.0 && ema20 > ema50)
          momentum = ASG_MOMENTUM_UP;

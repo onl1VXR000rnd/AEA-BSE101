@@ -78,6 +78,59 @@ public:
       return ASG_PATTERN_NONE;
      }
 
+   static ENUM_ASG_PATTERN DetectLevel(const MqlRates &rates[], const int count,
+                                       const ENUM_ASG_DIRECTION direction, const double atr,
+                                       const bool allow_loose)
+     {
+      if(count < 4 || direction == ASG_DIRECTION_NONE || atr <= 0.0)
+         return ASG_PATTERN_NONE;
+      MqlRates bar1 = rates[count - 2];
+      MqlRates bar2 = rates[count - 3];
+      MqlRates bar3 = rates[count - 4];
+      double range1 = Range(bar1);
+      if(range1 <= 0.0)
+         return ASG_PATTERN_NONE;
+      double body1 = Body(bar1);
+      double body2 = Body(bar2);
+      double body3 = Body(bar3);
+
+      if(direction == ASG_DIRECTION_BUY)
+        {
+         if(IsBear(bar2) && IsBull(bar1) && body1 >= body2 &&
+            bar1.open <= bar2.close + 0.05 * atr && bar1.close >= bar2.open - 0.05 * atr &&
+            body1 >= 0.5 * atr)
+            return ASG_PATTERN_BULL_ENGULFING;
+         if(range1 >= 0.7 * atr && LowerWick(bar1) >= range1 * 0.6 &&
+            LowerWick(bar1) >= body1 * 2.0 && UpperWick(bar1) <= range1 * 0.2 &&
+            bar1.close >= bar1.open)
+            return ASG_PATTERN_PINBAR;
+         if(IsBear(bar3) && body3 >= 0.5 * atr && body2 <= 0.3 * atr && IsBull(bar1) &&
+            bar1.close >= (bar3.open + bar3.close) * 0.5)
+            return ASG_PATTERN_MORNING_STAR;
+         if(allow_loose && range1 >= 0.5 * atr && LowerWick(bar1) >= range1 * 0.4 &&
+            bar1.close >= bar1.low + range1 * 0.5)
+            return ASG_PATTERN_REJECTION;
+        }
+      else
+        {
+         if(IsBull(bar2) && IsBear(bar1) && body1 >= body2 &&
+            bar1.open >= bar2.close - 0.05 * atr && bar1.close <= bar2.open + 0.05 * atr &&
+            body1 >= 0.5 * atr)
+            return ASG_PATTERN_BEAR_ENGULFING;
+         if(range1 >= 0.7 * atr && UpperWick(bar1) >= range1 * 0.6 &&
+            UpperWick(bar1) >= body1 * 2.0 && LowerWick(bar1) <= range1 * 0.2 &&
+            bar1.close <= bar1.open)
+            return ASG_PATTERN_PINBAR;
+         if(IsBull(bar3) && body3 >= 0.5 * atr && body2 <= 0.3 * atr && IsBear(bar1) &&
+            bar1.close <= (bar3.open + bar3.close) * 0.5)
+            return ASG_PATTERN_EVENING_STAR;
+         if(allow_loose && range1 >= 0.5 * atr && UpperWick(bar1) >= range1 * 0.4 &&
+            bar1.close <= bar1.low + range1 * 0.5)
+            return ASG_PATTERN_REJECTION;
+        }
+      return ASG_PATTERN_NONE;
+     }
+
    static bool       IsReversalPattern(const ENUM_ASG_PATTERN pattern,
                                        const ENUM_ASG_DIRECTION direction)
      {

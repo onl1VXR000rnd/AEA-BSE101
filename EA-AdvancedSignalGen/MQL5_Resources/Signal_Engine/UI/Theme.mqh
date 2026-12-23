@@ -34,6 +34,7 @@ public:
    static color            HeaderBg(void)       { return C'8,9,13'; }
    static color            TabsBg(void)         { return C'13,14,19'; }
    static color            StatusBg(void)       { return C'11,12,17'; }
+   static color            Smc(void)            { return C'183,148,255'; }
 
    static string           FontUi(void)         { return "Segoe UI"; }
    static string           FontMono(void)       { return "Consolas"; }

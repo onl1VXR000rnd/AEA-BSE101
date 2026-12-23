@@ -82,6 +82,7 @@ struct SAsgState
    ENUM_ASG_STRATEGY       strategy;
    ENUM_ASG_STYLE          style;
    bool                    smc_enabled;
+   bool                    scanner_enabled;
    int                     zoom_index;
    bool                    collapsed;
    ENUM_ASG_TAB            active_tab;
@@ -228,6 +229,7 @@ struct SSignal
    int                     score;
    ENUM_ASG_GRADE          grade;
    bool                    smc_enabled;
+   string                  smc_summary;
    ENUM_ASG_BIAS           bias;
    ENUM_ASG_MOMENTUM       momentum;
    ENUM_ASG_REGIME         regime;
@@ -305,6 +307,17 @@ struct SHudSnapshot
    string                  lot_text;
    bool                    lot_valid;
    bool                    lot_below_min;
+   bool                    scanner_enabled;
+   bool                    scanner_owner;
+   string                  scanner_meta;
+   string                  scanner_exposure;
+   int                     scanner_row_count;
+   string                  scanner_symbols[ASG_SCANNER_MAX_ROWS];
+   string                  scanner_lines[ASG_SCANNER_MAX_ROWS];
+   int                     news_line_count;
+   string                  news_lines[ASG_NEWS_HUD_LINES];
+   int                     macro_line_count;
+   string                  macro_lines[3];
   };
 
 #endif // ASG_TYPES_MQH

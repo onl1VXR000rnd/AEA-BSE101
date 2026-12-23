@@ -95,6 +95,8 @@ public:
             loaded.style = CStylePresets::FromIndex((int)StringToInteger(value));
          else if(key == "smc_enabled")
             loaded.smc_enabled = (StringToInteger(value) != 0);
+         else if(key == "scanner_enabled")
+            loaded.scanner_enabled = (StringToInteger(value) != 0);
          else if(key == "zoom_index")
             loaded.zoom_index = (int)StringToInteger(value);
          else if(key == "collapsed")
@@ -154,6 +156,7 @@ public:
       FileWriteString(handle, "strategy=" + IntegerToString((int)state.strategy) + "\r\n");
       FileWriteString(handle, "style=" + IntegerToString((int)state.style) + "\r\n");
       FileWriteString(handle, "smc_enabled=" + IntegerToString(state.smc_enabled ? 1 : 0) + "\r\n");
+      FileWriteString(handle, "scanner_enabled=" + IntegerToString(state.scanner_enabled ? 1 : 0) + "\r\n");
       FileWriteString(handle, "zoom_index=" + IntegerToString(state.zoom_index) + "\r\n");
       FileWriteString(handle, "collapsed=" + IntegerToString(state.collapsed ? 1 : 0) + "\r\n");
       FileWriteString(handle, "active_tab=" + IntegerToString((int)state.active_tab) + "\r\n");

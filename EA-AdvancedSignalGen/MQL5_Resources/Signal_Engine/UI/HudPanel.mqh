@@ -34,6 +34,8 @@ public:
    virtual void           HostStateChanged(const SAsgState &state) {}
    virtual void           HostGetSnapshot(SHudSnapshot &snapshot) {}
    virtual void           HostSwitchTimeframe(const ENUM_TIMEFRAMES timeframe) {}
+   virtual void           HostToggleScanner(void) {}
+   virtual void           HostSwitchSymbol(const string symbol) {}
   };
 
 class CHudPanel
@@ -611,25 +613,85 @@ private:
         }
      }
 
+   void                    DrawScannerContent(const int start_y)
+     {
+      int row_h = m_scaler.Px(ASG_HUD_ROW_HEIGHT);
+      int gap = m_scaler.Px(ASG_HUD_ROW_GAP);
+      int y = start_y + m_pad;
+      int half = (m_inner_w - m_scaler.Px(4)) / 2;
+      DrawButton("scanner_toggle", m_inner_x, y, half, row_h,
+                 m_snapshot.scanner_enabled ? "SCANNER [ON]" : "SCANNER [OFF]",
+                 m_snapshot.scanner_enabled, false, false);
+      string owner_text = (m_snapshot.scanner_row_count == 0) ? "NO SYMBOLS" :
+                          (m_snapshot.scanner_owner ? "OWNER: THIS CHART" : "OWNER: OTHER CHART");
+      DrawLabel("scanner_owner", m_inner_x + half + m_scaler.Px(4), y + m_scaler.Px(4),
+                CHudTabs::FitText(owner_text, MaxChars(half - m_scaler.Px(4), 5)),
+                CTheme::TextMuted(), CTheme::FontMicro(), false);
+      y += row_h + gap;
+      string meta = m_snapshot.scanner_meta;
+      if(StringLen(m_snapshot.scanner_exposure) > 0)
+         meta = (StringLen(meta) > 0 ? meta + "  |  " : "") + "EXPOSURE " +
+                m_snapshot.scanner_exposure;
+      if(StringLen(meta) == 0)
+         meta = "Multi-symbol watchlist (active profile only)";
+      DrawLabel("scanner_meta", m_inner_x, y, CHudTabs::FitText(meta, MaxChars(m_inner_w, 5)),
+                CTheme::TextSecondary(), CTheme::FontMicro(), true);
+      y += row_h + gap;
+      int chars = MaxChars(m_inner_w - m_scaler.Px(12), 5);
+      for(int i = 0; i < ASG_SCANNER_MAX_ROWS; i++)
+        {
+         bool available = (i < m_snapshot.scanner_row_count);
+         string line = available ? m_snapshot.scanner_lines[i] : "--";
+         DrawButton("scan_row_" + IntegerToString(i), m_inner_x, y, m_inner_w, row_h,
+                    CHudTabs::FitText(line, chars), false, !available, true);
+         y += row_h + gap;
+        }
+     }
+
+   void                    DrawNewsContent(const int start_y)
+     {
+      int row_h = m_scaler.Px(ASG_HUD_ROW_HEIGHT);
+      int gap = m_scaler.Px(ASG_HUD_ROW_GAP);
+      int line_h = m_scaler.Px(ASG_HUD_MARKET_LINE_H);
+      int y = start_y + m_pad;
+      int chars = MaxChars(m_inner_w, 4);
+      for(int i = 0; i < 3; i++)
+        {
+         string text = (i < m_snapshot.macro_line_count) ? m_snapshot.macro_lines[i] : "";
+         color text_color = (i == 0) ? CTheme::TextPrimary() : CTheme::TextSecondary();
+         DrawLabel("macro_" + IntegerToString(i), m_inner_x, y,
+                   CHudTabs::FitText(text, chars), text_color, CTheme::FontMicro(), true);
+         y += line_h;
+        }
+      y += gap;
+      DrawLabel("news_title", m_inner_x, y, "UPCOMING HIGH-IMPACT EVENTS (UTC)",
+                CTheme::TextMuted(), CTheme::FontSection(), false);
+      y += m_scaler.Px(16);
+      for(int i = 0; i < ASG_NEWS_HUD_LINES; i++)
+        {
+         if(i >= m_snapshot.news_line_count)
+            break;
+         DrawLabel("news_" + IntegerToString(i), m_inner_x, y,
+                   CHudTabs::FitText(m_snapshot.news_lines[i], chars),
+                   CTheme::TextDim(), CTheme::FontMicro(), true);
+         y += m_scaler.Px(15);
+        }
+      int height = ContentH(m_state.active_tab, false);
+      int by = start_y + height - m_pad - row_h - m_scaler.Px(4);
+      DrawButton("export_calendar", m_inner_x + m_scaler.Px(8), by,
+                 m_inner_w - m_scaler.Px(16), row_h, "EXPORT CALENDAR CSV",
+                 false, false, false);
+     }
+
    void                    DrawPlaceholderTabs(const int start_y)
      {
       if(m_state.active_tab == ASG_TAB_SCANNER)
-         DrawPlaceholderContent(start_y, "SCANNER",
-                                "Multi-symbol scanner arrives in Part 10. No scan data yet.");
+         DrawScannerContent(start_y);
       else if(m_state.active_tab == ASG_TAB_STATS)
          DrawPlaceholderContent(start_y, "STATS",
                                 "Scorecard CSV exported to Common\\Files\\AdvancedSignalGen.");
       else
-        {
-         DrawPlaceholderContent(start_y, "NEWS",
-                                "Calendar guard active. Export events for tester replay.");
-         int height = ContentH(m_state.active_tab, false);
-         int row_h = m_scaler.Px(ASG_HUD_ROW_HEIGHT);
-         int by = start_y + height - m_pad - row_h - m_scaler.Px(4);
-         DrawButton("export_calendar", m_inner_x + m_scaler.Px(8), by,
-                    m_inner_w - m_scaler.Px(16), row_h, "EXPORT CALENDAR CSV",
-                    false, false, false);
-        }
+         DrawNewsContent(start_y);
      }
 
    void                    DrawDropdown(void)
@@ -1020,6 +1082,23 @@ public:
          m_dropdown = ASG_DROPDOWN_NONE;
          if(m_host != NULL)
             m_host.HostExportCalendar();
+         Rebuild();
+         return;
+        }
+      if(suffix == "scanner_toggle")
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         if(m_host != NULL)
+            m_host.HostToggleScanner();
+         Rebuild();
+         return;
+        }
+      if(ParseIndexed(suffix, "scan_row_", index))
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         if(m_host != NULL && index >= 0 && index < m_snapshot.scanner_row_count &&
+            StringLen(m_snapshot.scanner_symbols[index]) > 0)
+            m_host.HostSwitchSymbol(m_snapshot.scanner_symbols[index]);
          Rebuild();
          return;
         }

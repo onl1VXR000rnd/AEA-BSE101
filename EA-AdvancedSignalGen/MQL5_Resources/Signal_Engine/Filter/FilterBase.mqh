@@ -12,6 +12,7 @@ struct SFilterRequest
   {
    ENUM_ASG_PROFILE        profile;
    ENUM_ASG_STYLE          style;
+   ENUM_ASG_STRATEGY       strategy;
    ENUM_ASG_DIRECTION      direction;
    ENUM_ASG_BIAS           bias;
    ENUM_ASG_SESSION        session;

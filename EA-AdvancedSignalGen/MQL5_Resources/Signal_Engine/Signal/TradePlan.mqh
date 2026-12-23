@@ -112,6 +112,93 @@ public:
       return true;
      }
 
+   static bool       BuildCustom(const ENUM_ASG_DIRECTION direction, const double entry,
+                                 const double sl_input, const double tp1_input, const double tp2_input,
+                                 const double spread_price, const double atr,
+                                 const ENUM_ASG_STYLE style, const int digits, STradePlan &plan)
+     {
+      plan.valid = false;
+      plan.direction = direction;
+      plan.entry = entry;
+      plan.sl = 0.0;
+      plan.tp1 = 0.0;
+      plan.tp2 = 0.0;
+      plan.risk_distance = 0.0;
+      plan.reward_tp1_r = 0.0;
+      plan.reward_tp2_r = 0.0;
+      plan.reason = "";
+
+      if(direction == ASG_DIRECTION_NONE || entry <= 0.0 || atr <= 0.0)
+        {
+         plan.reason = "Invalid plan inputs";
+         return false;
+        }
+      SStyleRules rules = CStylePresets::Get(style);
+      double spread_correction = (direction == ASG_DIRECTION_SELL) ? spread_price : 0.0;
+
+      if(direction == ASG_DIRECTION_BUY)
+        {
+         plan.sl = sl_input;
+         if(plan.sl >= entry)
+           {
+            plan.reason = "Stop-loss is above entry";
+            return false;
+           }
+         plan.risk_distance = entry - plan.sl;
+        }
+      else
+        {
+         plan.sl = sl_input + spread_correction;
+         if(plan.sl <= entry)
+           {
+            plan.reason = "Stop-loss is below entry";
+            return false;
+           }
+         plan.risk_distance = plan.sl - entry;
+        }
+
+      double min_distance = atr * rules.sl_min_atr;
+      double max_distance = atr * rules.sl_max_atr;
+      if(plan.risk_distance < min_distance)
+        {
+         double adjustment = min_distance - plan.risk_distance;
+         if(direction == ASG_DIRECTION_BUY)
+            plan.sl -= adjustment;
+         else
+            plan.sl += adjustment;
+         plan.risk_distance = MathAbs(entry - plan.sl);
+        }
+      if(plan.risk_distance > max_distance)
+        {
+         plan.reason = "Stop-loss is wider than the style limit";
+         return false;
+        }
+      if(plan.risk_distance <= 0.0)
+        {
+         plan.reason = "Stop-loss distance is zero";
+         return false;
+        }
+
+      double tp1_distance = (direction == ASG_DIRECTION_BUY) ? tp1_input - entry : entry - tp1_input;
+      double tp2_distance = (direction == ASG_DIRECTION_BUY) ? tp2_input - entry : entry - tp2_input;
+      if(tp1_distance <= 0.0 || tp2_distance <= 0.0)
+        {
+         plan.reason = "Take-profit is on the wrong side of entry";
+         return false;
+        }
+      plan.tp1 = tp1_input;
+      plan.tp2 = tp2_input;
+      plan.entry = NormalizePrice(plan.entry, digits);
+      plan.sl = NormalizePrice(plan.sl, digits);
+      plan.tp1 = NormalizePrice(plan.tp1, digits);
+      plan.tp2 = NormalizePrice(plan.tp2, digits);
+      plan.reward_tp1_r = tp1_distance / plan.risk_distance;
+      plan.reward_tp2_r = tp2_distance / plan.risk_distance;
+      plan.valid = true;
+      plan.reason = "";
+      return true;
+     }
+
    static double     RMultiple(const ENUM_ASG_DIRECTION direction, const double entry,
                                const double sl, const double price)
      {

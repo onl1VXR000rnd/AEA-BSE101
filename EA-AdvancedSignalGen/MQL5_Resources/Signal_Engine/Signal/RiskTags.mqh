@@ -98,6 +98,11 @@ public:
          parts = Append(parts, "LATE");
          count++;
         }
+      if(Has(tags, ASG_TAG_EXPERIMENTAL) && count < max_tags)
+        {
+         parts = Append(parts, "EXPERIMENTAL");
+         count++;
+        }
       return parts;
      }
 

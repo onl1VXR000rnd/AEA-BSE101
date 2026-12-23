@@ -79,6 +79,9 @@ public:
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_HTF) == 0)
          return true;
+      if(request.strategy == ASG_STRATEGY_MEAN_REVERSION ||
+         request.strategy == ASG_STRATEGY_SESSION_BREAK)
+         return true;
       SProfileRules rules = CProfilePresets::Get(request.profile);
       if(request.bias == ASG_BIAS_UNCERTAIN)
         {
@@ -104,6 +107,8 @@ public:
      {
       SetDecision(decision, true, ASG_REJECT_NONE, "");
       if((request.flags & ASG_FILTER_ADX) == 0)
+         return true;
+      if(request.strategy != ASG_STRATEGY_TREND_PULLBACK)
          return true;
       if(request.adx_max_10 < request.adx_min)
         {

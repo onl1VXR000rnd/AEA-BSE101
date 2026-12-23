@@ -25,33 +25,45 @@ class CCalendarSource
 private:
    SCalendarEvent          m_events[];
    datetime                m_last_refresh;
-   string                  m_currencies[3];
+   string                  m_currencies[12];
    int                     m_currency_count;
    bool                    m_available;
    bool                    m_loaded;
 
+   void                    AddCurrency(const string currency)
+     {
+      if(StringLen(currency) < 3 || m_currency_count >= 12)
+         return;
+      for(int i = 0; i < m_currency_count; i++)
+         if(m_currencies[i] == currency)
+            return;
+      m_currencies[m_currency_count] = currency;
+      m_currency_count++;
+     }
+
    void                    BuildCurrencies(const string canonical, const ENUM_ASG_SYMBOL_CLASS symbol_class)
      {
       m_currency_count = 0;
+      string majors[];
+      int major_count = StringSplit(ASG_MACRO_MAJORS, ',', majors);
+      for(int i = 0; i < major_count; i++)
+        {
+         StringTrimLeft(majors[i]);
+         StringTrimRight(majors[i]);
+         AddCurrency(majors[i]);
+        }
       string clean = canonical;
       StringToUpper(clean);
       if(symbol_class == ASG_CLASS_METAL || symbol_class == ASG_CLASS_INDEX ||
          symbol_class == ASG_CLASS_CRYPTO)
         {
-         m_currencies[0] = "USD";
-         m_currency_count = 1;
+         AddCurrency("USD");
          return;
         }
       if(StringLen(clean) >= 6)
         {
-         m_currencies[0] = StringSubstr(clean, 0, 3);
-         m_currencies[1] = StringSubstr(clean, 3, 3);
-         m_currency_count = 2;
-        }
-      else
-        {
-         m_currencies[0] = "USD";
-         m_currency_count = 1;
+         AddCurrency(StringSubstr(clean, 0, 3));
+         AddCurrency(StringSubstr(clean, 3, 3));
         }
      }
 
@@ -88,7 +100,7 @@ private:
                             FILE_SHARE_READ | FILE_SHARE_WRITE);
       if(handle == INVALID_HANDLE)
          return false;
-      datetime from = utc_now - 86400;
+      datetime from = utc_now - (datetime)(ASG_MACRO_LOOKBACK_DAYS * 86400);
       datetime to = utc_now + 3 * 86400;
       bool first = true;
       while(!FileIsEnding(handle))
@@ -113,7 +125,10 @@ private:
             continue;
          string currency = parts[1];
          StringToUpper(currency);
-         AddEvent(event_time, currency, parts[3], (int)StringToInteger(parts[2]), 0);
+         int impact = 0;
+         if(fields >= 5)
+            impact = (int)StringToInteger(parts[4]);
+         AddEvent(event_time, currency, parts[3], (int)StringToInteger(parts[2]), impact);
         }
       FileClose(handle);
       return true;
@@ -121,7 +136,8 @@ private:
 
    bool                    LoadLive(const datetime utc_now, const int server_offset_seconds)
      {
-      datetime from_api = utc_now - 86400 + (datetime)server_offset_seconds;
+      datetime from_api = utc_now - (datetime)(ASG_MACRO_LOOKBACK_DAYS * 86400) +
+                          (datetime)server_offset_seconds;
       datetime to_api = utc_now + 3 * 86400 + (datetime)server_offset_seconds;
       int added = 0;
       bool any_success = false;
@@ -137,7 +153,12 @@ private:
             MqlCalendarEvent event;
             if(!CalendarEventById(values[i].event_id, event))
                continue;
-            if(event.importance != CALENDAR_IMPORTANCE_HIGH)
+            int importance = 0;
+            if(event.importance == CALENDAR_IMPORTANCE_HIGH)
+               importance = 3;
+            else if(event.importance == CALENDAR_IMPORTANCE_MODERATE)
+               importance = 2;
+            if(importance == 0)
                continue;
             MqlCalendarCountry country;
             string currency = m_currencies[c];
@@ -149,7 +170,7 @@ private:
                impact = 1;
             else if((int)values[i].impact_type < 0)
                impact = -1;
-            AddEvent(utc_time, currency, event.name, 3, impact);
+            AddEvent(utc_time, currency, event.name, importance, impact);
             added++;
            }
         }

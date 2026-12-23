@@ -24,9 +24,10 @@ public:
          return 0;
         }
       datetime utc_now = TimeGMT();
-      datetime from_api = utc_now - 86400 + (datetime)server_offset_seconds;
+      datetime from_api = utc_now - (datetime)(ASG_MACRO_LOOKBACK_DAYS * 86400) +
+                          (datetime)server_offset_seconds;
       datetime to_api = utc_now + (datetime)(days_ahead * 86400) + (datetime)server_offset_seconds;
-      FileWriteString(handle, "utc_time,currency,importance,event\r\n");
+      FileWriteString(handle, "utc_time,currency,importance,event,impact\r\n");
 
       string list[];
       int count = 0;
@@ -54,11 +55,19 @@ public:
                importance = 2;
             else if(event.importance == CALENDAR_IMPORTANCE_HIGH)
                importance = 3;
+            if(importance < 2)
+               continue;
+            int impact = 0;
+            if(values[i].impact_type == CALENDAR_IMPACT_POSITIVE)
+               impact = 1;
+            else if(values[i].impact_type == CALENDAR_IMPACT_NEGATIVE)
+               impact = -1;
             datetime utc_time = values[i].time - (datetime)server_offset_seconds;
             string name = event.name;
             StringReplace(name, ",", " ");
             FileWriteString(handle, TimeToString(utc_time, TIME_DATE | TIME_MINUTES | TIME_SECONDS) +
-                            "," + currency + "," + IntegerToString(importance) + "," + name + "\r\n");
+                            "," + currency + "," + IntegerToString(importance) + "," + name + "," +
+                            IntegerToString(impact) + "\r\n");
             rows++;
            }
         }

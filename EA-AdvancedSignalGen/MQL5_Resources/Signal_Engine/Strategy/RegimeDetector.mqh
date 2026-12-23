@@ -106,9 +106,47 @@ public:
 
    static int              RegimeFitScore(const ENUM_ASG_REGIME regime)
      {
-      if(IsPrimaryForS1(regime))
+      return RegimeFitScore(ASG_STRATEGY_TREND_PULLBACK, regime);
+     }
+
+   static bool             IsPrimaryFor(const ENUM_ASG_STRATEGY strategy,
+                                        const ENUM_ASG_REGIME regime)
+     {
+      if(strategy == ASG_STRATEGY_TREND_PULLBACK)
+         return regime == ASG_REGIME_TREND;
+      if(strategy == ASG_STRATEGY_DONCHIAN)
+         return regime == ASG_REGIME_EXPANSION;
+      if(strategy == ASG_STRATEGY_MEAN_REVERSION)
+         return regime == ASG_REGIME_RANGE;
+      if(strategy == ASG_STRATEGY_SESSION_BREAK)
+         return regime == ASG_REGIME_EXPANSION || regime == ASG_REGIME_TRANSITION;
+      if(strategy == ASG_STRATEGY_PRICE_ACTION)
+         return regime == ASG_REGIME_TREND || regime == ASG_REGIME_TRANSITION;
+      return false;
+     }
+
+   static bool             IsFallbackFor(const ENUM_ASG_STRATEGY strategy,
+                                         const ENUM_ASG_REGIME regime)
+     {
+      if(strategy == ASG_STRATEGY_TREND_PULLBACK)
+         return regime == ASG_REGIME_EXPANSION;
+      if(strategy == ASG_STRATEGY_DONCHIAN)
+         return regime == ASG_REGIME_TREND;
+      if(strategy == ASG_STRATEGY_MEAN_REVERSION)
+         return false;
+      if(strategy == ASG_STRATEGY_SESSION_BREAK)
+         return regime == ASG_REGIME_TREND || regime == ASG_REGIME_RANGE;
+      if(strategy == ASG_STRATEGY_PRICE_ACTION)
+         return regime == ASG_REGIME_RANGE;
+      return false;
+     }
+
+   static int              RegimeFitScore(const ENUM_ASG_STRATEGY strategy,
+                                          const ENUM_ASG_REGIME regime)
+     {
+      if(IsPrimaryFor(strategy, regime))
          return 20;
-      if(IsFallbackForS1(regime))
+      if(IsFallbackFor(strategy, regime))
          return 12;
       return 0;
      }

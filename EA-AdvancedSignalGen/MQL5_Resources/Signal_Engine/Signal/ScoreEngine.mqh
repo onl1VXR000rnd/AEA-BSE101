@@ -51,39 +51,28 @@ private:
         }
       if(session == ASG_SESSION_ROLLOVER)
          return 0;
+      if(session == ASG_SESSION_OVERLAP)
+         return 10;
+      if(session == ASG_SESSION_LONDON)
+         return (group == 2) ? 4 : 7;
+      if(session == ASG_SESSION_NEW_YORK)
+         return (group == 2) ? 10 : 7;
       if(session == ASG_SESSION_ASIA)
         {
          if(group == 1)
-            return 10;
+            return 7;
          if(group == 2)
-            return 4;
-         return 6;
-        }
-      if(session == ASG_SESSION_LONDON)
-        {
-         if(group == 1)
-            return 8;
-         if(group == 2)
-            return 6;
-         return 10;
-        }
-      if(session == ASG_SESSION_OVERLAP)
-        {
-         if(group == 1)
-            return 6;
-         if(group == 2)
-            return 8;
-         return 10;
-        }
-      if(group == 1)
+            return 0;
          return 4;
-      if(group == 2)
-         return 10;
-      return 8;
+        }
+      return 0;
      }
 
-   static int        BiasPoints(const ENUM_ASG_DIRECTION direction, const ENUM_ASG_BIAS bias)
+   static int        BiasPoints(const ENUM_ASG_STRATEGY strategy, const ENUM_ASG_DIRECTION direction,
+                                const ENUM_ASG_BIAS bias, const double adx_bias)
      {
+      if(strategy == ASG_STRATEGY_MEAN_REVERSION)
+         return (adx_bias < 20.0) ? 25 : 10;
       if(bias == ASG_BIAS_UNCERTAIN)
          return 10;
       bool aligned = (direction == ASG_DIRECTION_BUY && bias == ASG_BIAS_BULLISH) ||
@@ -93,17 +82,18 @@ private:
 
 public:
    static void       Compute(const ENUM_ASG_PROFILE profile, const ENUM_ASG_STYLE style,
+                             const ENUM_ASG_STRATEGY strategy,
                              const ENUM_ASG_DIRECTION direction, const ENUM_ASG_BIAS bias,
-                             const ENUM_ASG_REGIME regime, const double body_ratio,
-                             const double close_position, const double ema20_location_atr,
-                             const double atr_ratio, const ENUM_ASG_SESSION session,
-                             const ENUM_ASG_SYMBOL_CLASS symbol_class, const string canonical,
-                             const int mod_macro, const int mod_smc, const int bonus_auto,
-                             SScoreResult &result)
+                             const double adx_bias, const ENUM_ASG_REGIME regime,
+                             const double body_ratio, const double close_position,
+                             const double ema20_location_atr, const double atr_ratio,
+                             const ENUM_ASG_SESSION session, const ENUM_ASG_SYMBOL_CLASS symbol_class,
+                             const string canonical, const int mod_macro, const int mod_smc,
+                             const int bonus_auto, SScoreResult &result)
      {
       SScoreWeights weights = CStrategyPresets::Weights();
-      result.bias_points = BiasPoints(direction, bias);
-      result.regime_points = CRegimeDetector::RegimeFitScore(regime);
+      result.bias_points = BiasPoints(strategy, direction, bias, adx_bias);
+      result.regime_points = CRegimeDetector::RegimeFitScore(strategy, regime);
 
       double body = MathMax(0.0, MathMin(1.0, body_ratio));
       double position = MathMax(0.0, MathMin(1.0, close_position));
@@ -125,12 +115,19 @@ public:
                           result.location_points + result.volatility_points +
                           result.session_points;
 
+      int single_cap = 10;
       int max_modifier = weights.max_modifier;
-      result.mod_macro = MathMax(-max_modifier, MathMin(max_modifier, mod_macro));
-      result.mod_smc = MathMax(-max_modifier, MathMin(max_modifier, mod_smc));
+      result.mod_macro = MathMax(-single_cap, MathMin(single_cap, mod_macro));
+      result.mod_smc = MathMax(-single_cap, MathMin(single_cap, mod_smc));
       result.bonus_auto = MathMax(0, MathMin(5, bonus_auto));
 
-      int total = result.score_base + result.mod_macro + result.mod_smc + result.bonus_auto;
+      int combined_modifier = result.mod_macro + result.mod_smc;
+      int combined_cap = max_modifier;
+      if(combined_modifier > combined_cap)
+         combined_modifier = combined_cap;
+      else if(combined_modifier < -combined_cap)
+         combined_modifier = -combined_cap;
+      int total = result.score_base + combined_modifier + result.bonus_auto;
       result.score = MathMax(0, MathMin(100, total));
 
       int grade_b = CStrategyPresets::GradeBScore(profile, style, regime);

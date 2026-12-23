@@ -25,6 +25,8 @@ struct STrackRecord
    int                     score;
    int                     tags;
    bool                    smc_enabled;
+   int                     mod_smc;
+   string                  smc_summary;
    double                  signal_entry;
    double                  sl;
    double                  tp1;
@@ -121,6 +123,9 @@ public:
       record.reject_reason = signal.reject_reason;
       record.score = signal.score;
       record.tags = signal.tags;
+      record.smc_enabled = signal.smc_enabled;
+      record.mod_smc = signal.mod_smc;
+      record.smc_summary = signal.smc_summary;
       record.smc_enabled = signal.smc_enabled;
       record.signal_entry = signal.entry;
       record.sl = signal.sl;

@@ -20,6 +20,7 @@
 #include "../UI/HudPanel.mqh"
 #include "../Signal/SignalEngine.mqh"
 #include "../Presentation/ChartRenderer.mqh"
+#include "../Presentation/SmcRenderer.mqh"
 #include "../Tracking/VirtualTracker.mqh"
 #include "../Tracking/Scorecard.mqh"
 #include "../Tracking/ReportExporter.mqh"
@@ -27,6 +28,7 @@
 #include "../UI/IndicatorOverlay.mqh"
 #include "../Risk/LotCalculator.mqh"
 #include "../Alert/AlertManager.mqh"
+#include "../Scanner/ScannerEngine.mqh"
 
 class CEngine : public IHudHost
   {
@@ -35,10 +37,14 @@ private:
    SAsgState               m_state;
    SAsgState               m_defaults;
    CLogger                 m_logger;
+   CScannerEngine          m_scanner;
+   datetime                m_hud_calendar_refresh;
+   bool                    m_scanner_inited;
    CMarketLayer            m_market;
    CHudPanel               m_hud;
    CSignalEngine           m_signal_engine;
    CChartRenderer          m_chart_renderer;
+   CSmcRenderer            m_smc_renderer;
    CVirtualTracker         m_tracker;
    CScorecard              m_scorecard;
    CIndicatorOverlay       m_overlay;
@@ -65,6 +71,7 @@ private:
       m_defaults.strategy = m_config.default_strategy;
       m_defaults.style = m_config.default_style;
       m_defaults.smc_enabled = m_config.smc_enabled;
+      m_defaults.scanner_enabled = m_config.scanner_enabled;
       m_defaults.filter_flags = ASG_FILTER_DEFAULT_MASK;
       m_defaults.overlay_flags = ASG_OVERLAY_DEFAULT_MASK;
       m_defaults.alert_sound = true;
@@ -291,6 +298,8 @@ public:
                         CEngine(void)
      {
       m_initialized = false;
+      m_scanner_inited = false;
+      m_hud_calendar_refresh = 0;
       m_market_ok = false;
       m_tester = false;
       m_visual = false;
@@ -336,11 +345,17 @@ public:
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
+      m_scanner_inited = m_scanner.Init(m_config, GetPointer(m_logger), _Period);
+      m_scanner.Sync(m_state);
+      if(!m_tester && m_state.scanner_enabled)
+         m_scanner.SetEnabled(true);
       m_alerts.Init(GetPointer(m_logger), m_config);
       m_alerts.SetSound(m_state.alert_sound);
       m_alerts.SetPush(m_state.alert_push);
       m_chart_renderer.Init(ChartID(), (!m_tester || m_visual));
       m_chart_renderer.SetDensity(m_config.label_density);
+      m_signal_engine.SetSmcEnabled(m_state.smc_enabled);
+      m_smc_renderer.Init(ChartID(), m_state.smc_enabled && (!m_tester || m_visual));
       m_overlay.Init((!m_tester || m_visual) ? ChartID() : 0);
       m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
       CReportExporter::EnsureFolders();
@@ -376,7 +391,9 @@ public:
       if(m_hud_enabled)
          m_hud.Deinit();
       m_overlay.Deinit();
+      m_smc_renderer.Deinit();
       m_chart_renderer.Deinit();
+      m_scanner.Deinit();
       m_signal_engine.Deinit();
       m_market.Deinit();
       EventKillTimer();
@@ -402,6 +419,137 @@ public:
                                     DoubleToString(signal.tp1, _Digits),
                                     DoubleToString(signal.tp2, _Digits));
       m_alerts.Notify(ASG_ALERT_KIND_SIGNAL, signal.grade, "sig_" + id_text, "SIGNAL", message, true);
+     }
+
+   void                    DrainScannerAlerts(void)
+     {
+      SSignal signal;
+      string broker = "";
+      while(m_scanner.TakeAlert(signal, broker))
+        {
+         string dir = (signal.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
+         string message = StringFormat("[SCANNER] %s %s %s %s %d | E %s SL %s TP1 %s TP2 %s",
+                                       dir, signal.symbol,
+                                       CHudTabs::TimeframeText(signal.timeframe),
+                                       CScoreEngine::GradeText(signal.grade), signal.score,
+                                       DoubleToString(signal.entry, _Digits),
+                                       DoubleToString(signal.sl, _Digits),
+                                       DoubleToString(signal.tp1, _Digits),
+                                       DoubleToString(signal.tp2, _Digits));
+         m_alerts.Notify(ASG_ALERT_KIND_SIGNAL, signal.grade,
+                         "scan_" + signal.symbol + "_" + IntegerToString((int)signal.id),
+                         "SCANNER", message, true);
+        }
+     }
+
+   void                    RefreshHudCalendar(void)
+     {
+      if(m_tester || !m_initialized)
+         return;
+      datetime now_local = TimeLocal();
+      if(m_hud_calendar_refresh != 0 && (now_local - m_hud_calendar_refresh) < 300)
+         return;
+      SSymbolContext context;
+      m_market.GetContext(context);
+      if(!context.valid)
+         return;
+      SResolvedSymbol resolved;
+      m_market.GetResolved(resolved);
+      STimeSnapshot time_snapshot;
+      m_market.GetTimeSnapshot(time_snapshot);
+      CCalendarSource *calendar = m_signal_engine.Calendar();
+      calendar->Refresh((StringLen(resolved.canonical) > 0) ? resolved.canonical : _Symbol,
+                        context.symbol_class, time_snapshot.utc_time,
+                        time_snapshot.offset_seconds_now, false);
+      m_hud_calendar_refresh = now_local;
+     }
+
+   void                    FillScannerSnapshot(SHudSnapshot &snapshot)
+     {
+      snapshot.scanner_enabled = m_scanner.Enabled();
+      snapshot.scanner_owner = m_scanner.IsOwner();
+      snapshot.scanner_meta = m_scanner.Meta();
+      snapshot.scanner_exposure = m_scanner.Exposure();
+      snapshot.scanner_row_count = 0;
+      int total = m_scanner.RowCount();
+      for(int i = 0; i < total && i < ASG_SCANNER_MAX_ROWS; i++)
+        {
+         SScannerRowView row;
+         if(!m_scanner.Row(i, row))
+            continue;
+         snapshot.scanner_symbols[snapshot.scanner_row_count] = row.broker;
+         snapshot.scanner_lines[snapshot.scanner_row_count] = row.line;
+         snapshot.scanner_row_count++;
+        }
+     }
+
+   void                    FillNewsSnapshot(SHudSnapshot &snapshot, const SResolvedSymbol &resolved,
+                                           const SSymbolContext &context,
+                                           const STimeSnapshot &time_snapshot)
+     {
+      snapshot.news_line_count = 0;
+      snapshot.macro_line_count = 0;
+      CCalendarSource *calendar = m_signal_engine.Calendar();
+      if(!calendar->Available())
+        {
+         snapshot.macro_lines[0] = "MACRO: calendar unavailable";
+         snapshot.macro_line_count = 1;
+         snapshot.news_lines[0] = "CALENDAR: unavailable (live API or tester CSV required)";
+         snapshot.news_line_count = 1;
+         return;
+        }
+      string canonical = (StringLen(resolved.canonical) > 0) ? resolved.canonical : _Symbol;
+      snapshot.macro_lines[0] = CMacroBias::Describe(*calendar, m_state.style, canonical,
+                                                     context.symbol_class, time_snapshot.utc_time);
+      snapshot.macro_lines[1] = CMacroBias::CurrencyTable(*calendar, m_state.style,
+                                                          time_snapshot.utc_time);
+      int mod_buy = CMacroBias::Modifier(*calendar, 1, m_state.style, canonical,
+                                         context.symbol_class, time_snapshot.utc_time);
+      int mod_sell = CMacroBias::Modifier(*calendar, -1, m_state.style, canonical,
+                                          context.symbol_class, time_snapshot.utc_time);
+      snapshot.macro_lines[2] = StringFormat("MODIFIER BUY %+d  SELL %+d  (%s)",
+                                             mod_buy, mod_sell,
+                                             CStylePresets::Name(m_state.style));
+      snapshot.macro_line_count = 3;
+
+      const SCalendarEvent *events = calendar->Events();
+      int total = ArraySize(events);
+      bool used[];
+      ArrayResize(used, total);
+      ArrayInitialize(used, 0);
+      datetime horizon = time_snapshot.utc_time + 3 * 86400;
+      for(int slot = 0; slot < ASG_NEWS_HUD_LINES; slot++)
+        {
+         int best = -1;
+         for(int i = 0; i < total; i++)
+           {
+            if(used[i])
+               continue;
+            if(events[i].impact == 0)
+               continue;
+            if(events[i].importance < 3)
+               continue;
+            if(events[i].utc_time < time_snapshot.utc_time || events[i].utc_time > horizon)
+               continue;
+            if(best < 0 || events[i].utc_time < events[best].utc_time)
+               best = i;
+           }
+         if(best < 0)
+            break;
+         used[best] = 1;
+         int minutes = (int)((events[best].utc_time - time_snapshot.utc_time) / 60);
+         string when = (minutes < 60) ? StringFormat("in %dm", minutes)
+                                      : StringFormat("in %dh%02dm", minutes / 60, minutes % 60);
+         snapshot.news_lines[snapshot.news_line_count] =
+            StringFormat("%s %s  %s  %s", TimeToString(events[best].utc_time, TIME_DATE | TIME_MINUTES),
+                         events[best].currency, when, events[best].name);
+         snapshot.news_line_count++;
+        }
+      if(snapshot.news_line_count == 0)
+        {
+         snapshot.news_lines[0] = "No high-impact events in the next 72 hours";
+         snapshot.news_line_count = 1;
+        }
      }
 
    void                    AlertExit(const STrackRecord &record)
@@ -496,6 +644,9 @@ public:
             continue;
          m_chart_renderer.DrawSignal(state.signal, state.signal.atr);
         }
+      SSmcAnalysis smc_now;
+      m_signal_engine.SmcCopy(smc_now);
+      m_smc_renderer.Render(smc_now, TimeCurrent() + (datetime)PeriodSeconds(_Period) * 10);
       if(emitted > 0)
          m_logger.Info(StringFormat("Signal bar complete: %d new signal(s)", emitted));
       m_status_detail = m_signal_engine.LatestSummary(m_state.profile);
@@ -558,6 +709,12 @@ public:
       ProcessSignalBar();
       m_alerts.OnTick();
       AlertsOnTick();
+      RefreshHudCalendar();
+      if(m_scanner_inited)
+        {
+         m_scanner.Step();
+         DrainScannerAlerts();
+        }
       UpdateHudThrottled(false);
      }
 
@@ -612,12 +769,52 @@ public:
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
+      m_signal_engine.SetSmcEnabled(m_state.smc_enabled);
+      m_smc_renderer.SetEnabled(m_state.smc_enabled && (!m_tester || m_visual));
+      if(m_smc_renderer.Enabled() && m_engine_state == ASG_ENGINE_RUNNING)
+        {
+         SSmcAnalysis smc_sync;
+         m_signal_engine.SmcCopy(smc_sync);
+         m_smc_renderer.Render(smc_sync, TimeCurrent() + (datetime)PeriodSeconds(_Period) * 10);
+        }
       m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
       m_alerts.SetSound(m_state.alert_sound);
       m_alerts.SetPush(m_state.alert_push);
+      if(m_scanner_inited)
+        {
+         m_scanner.Sync(m_state);
+         if(m_tester)
+            m_state.scanner_enabled = false;
+         else if(m_state.scanner_enabled != m_scanner.Enabled())
+           {
+            if(!m_scanner.SetEnabled(m_state.scanner_enabled))
+              {
+               m_state.scanner_enabled = false;
+               if(m_hud_enabled)
+                  m_hud.SyncState(m_state);
+              }
+           }
+        }
       if(m_hud_enabled)
          m_hud.SyncState(m_state);
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+     }
+
+   virtual void            HostToggleScanner(void)
+     {
+      m_state.scanner_enabled = !m_state.scanner_enabled;
+      HostStateChanged(m_state);
+     }
+
+   virtual void            HostSwitchSymbol(const string symbol)
+     {
+      if(StringLen(symbol) == 0)
+         return;
+      if(symbol == _Symbol)
+         return;
+      if(!ChartSetSymbolPeriod(0, symbol, _Period))
+         m_logger.Warn("Chart symbol switch to " + symbol + " failed, code " +
+                       IntegerToString(GetLastError()));
      }
 
    virtual void            HostCheckboxChanged(const int index, const bool enabled)
@@ -766,6 +963,8 @@ public:
          snapshot.lot_valid = lot.valid;
          snapshot.lot_below_min = lot.below_min;
         }
+      FillScannerSnapshot(snapshot);
+      FillNewsSnapshot(snapshot, resolved, context, time_snapshot);
      }
 
    bool                    IsHudEnabled(void) const { return m_hud_enabled; }

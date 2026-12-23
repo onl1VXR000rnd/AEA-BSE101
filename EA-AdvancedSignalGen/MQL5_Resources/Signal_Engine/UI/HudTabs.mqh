@@ -41,11 +41,15 @@ public:
    static int              ContentBaseHeight(const ENUM_ASG_TAB tab, const bool has_mismatch)
      {
       if(tab == ASG_TAB_SCANNER)
-         return 124;
+         return ASG_HUD_CONTENT_PAD * 2 +
+                (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP) * 2 +
+                ASG_SCANNER_MAX_ROWS * (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP);
       if(tab == ASG_TAB_STATS)
          return 136;
       if(tab == ASG_TAB_NEWS)
-         return 168;
+         return ASG_HUD_CONTENT_PAD * 2 + ASG_HUD_MARKET_LINE_H * 3 +
+                ASG_HUD_ROW_GAP * 2 + 16 + 15 * ASG_NEWS_HUD_LINES +
+                ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP + ASG_HUD_ROW_GAP;
 
       int height = ASG_HUD_CONTENT_PAD;
       height += (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP) * 6;

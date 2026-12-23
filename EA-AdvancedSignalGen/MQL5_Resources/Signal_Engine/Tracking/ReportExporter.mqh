@@ -69,7 +69,7 @@ public:
      {
       string header = "id,symbol,tf,profile,strategy,style,session,view,origin,bar_time_utc,"
                       "direction,score,grade,tags,entry,sl,tp1,tp2,atr,cost_r,result_tp1_r,"
-                      "result_tp2_r,mfe_r,mae_r,spread_stop,ea_version";
+                      "result_tp2_r,mfe_r,mae_r,spread_stop,smc_enabled,mod_smc,smc_summary,ea_version";
       string file_name = "signals_" + record.symbol + "_" + TimeframeLabel(record.timeframe) + ".csv";
       string view = "LIVE";
       if(record.origin == ASG_ORIGIN_SHADOW)
@@ -101,6 +101,9 @@ public:
                     DoubleToString(record.mfe_r, 4) + "," +
                     DoubleToString(record.mae_r, 4) + "," +
                     IntegerToString(record.spread_stop ? 1 : 0) + "," +
+                    IntegerToString(record.smc_enabled ? 1 : 0) + "," +
+                    IntegerToString(record.mod_smc) + "," +
+                    CsvEscape(record.smc_summary) + "," +
                     ASG_VERSION;
       WriteLine(file_name, header, line);
       return true;

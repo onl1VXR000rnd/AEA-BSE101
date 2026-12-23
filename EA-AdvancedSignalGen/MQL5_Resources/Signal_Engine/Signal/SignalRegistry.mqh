@@ -113,6 +113,35 @@ public:
       return false;
      }
 
+   bool                    HasActiveSameDirection(const string symbol, const ENUM_ASG_DIRECTION direction) const
+     {
+      for(int i = m_count - 1; i >= 0; i--)
+        {
+         if(m_signals[i].symbol != symbol || m_signals[i].direction != direction)
+            continue;
+         ENUM_ASG_SIGNAL_STATUS status = m_signals[i].status;
+         if(status == ASG_SIGNAL_WAIT || status == ASG_SIGNAL_SETUP ||
+            status == ASG_SIGNAL_CONFIRMED || status == ASG_SIGNAL_ACTIVE ||
+            status == ASG_SIGNAL_TP1_HIT)
+            return true;
+        }
+      return false;
+     }
+
+   int                     CountSameDirectionSince(const string symbol, const ENUM_ASG_PROFILE profile,
+                                                   const ENUM_ASG_DIRECTION direction,
+                                                   const datetime since_time) const
+     {
+      int total = 0;
+      for(int i = m_count - 1; i >= 0; i--)
+        {
+         if(m_signals[i].symbol == symbol && m_signals[i].profile == profile &&
+            m_signals[i].direction == direction && m_signals[i].bar_time >= since_time)
+            total++;
+        }
+      return total;
+     }
+
    int                     Add(SSignal &signal)
      {
       if(signal.id == 0)
