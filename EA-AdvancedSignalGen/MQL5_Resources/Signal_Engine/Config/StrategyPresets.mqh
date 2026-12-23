@@ -189,6 +189,8 @@ public:
 
    static string StrategyName(const ENUM_ASG_STRATEGY strategy)
      {
+      if(strategy == ASG_STRATEGY_AUTO)
+         return "Auto";
       if(strategy == ASG_STRATEGY_DONCHIAN)
          return S2Name();
       if(strategy == ASG_STRATEGY_MEAN_REVERSION)

@@ -142,7 +142,8 @@ private:
       else if(state == ASG_ENGINE_RUNNING)
         {
          m_status_headline = "SIGNAL ENGINE LIVE";
-         m_status_detail = "S1 Trend Pullback | STANDARD / ADAPTIVE / AGGRESSIVE";
+         m_status_detail = CStylePresets::StrategyName(m_state.strategy) +
+                           " | STANDARD / ADAPTIVE / AGGRESSIVE";
         }
       else if(state == ASG_ENGINE_DATA_WAIT)
         {
@@ -344,6 +345,7 @@ public:
       m_signal_engine.Init(GetPointer(m_market), GetPointer(m_logger), m_config);
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
+      m_signal_engine.SetStrategy(m_state.strategy);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
       m_scanner_inited = m_scanner.Init(m_config, GetPointer(m_logger), _Period);
       m_scanner.Sync(m_state);
@@ -768,6 +770,7 @@ public:
       m_market.SetStyle(m_state.style, m_state.profile);
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
+      m_signal_engine.SetStrategy(m_state.strategy);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
       m_signal_engine.SetSmcEnabled(m_state.smc_enabled);
       m_smc_renderer.SetEnabled(m_state.smc_enabled && (!m_tester || m_visual));

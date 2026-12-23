@@ -69,6 +69,36 @@ public:
         }
      }
 
+   bool                       IsWindowActive(const CSignalContext &ctx,
+                                             const ENUM_ASG_PROFILE profile) const
+     {
+      if(!ctx.ready)
+         return false;
+      SS4Rules rules = CStrategyPresets::S4(profile);
+      bool ustec = IsUstec(ctx);
+      int london = CTimeService::LondonOffsetSeconds(ctx.utc_time);
+      int newyork = CTimeService::NewYorkOffsetSeconds(ctx.utc_time);
+      datetime day_start = ctx.utc_time - (ctx.utc_time % 86400);
+      long range_end = 0;
+      long window_end = 0;
+      if(ustec)
+        {
+         range_end = (long)day_start + 9 * 3600 + 45 * 60 - newyork;
+         window_end = (long)day_start + rules.ustec_window_end_hour * 3600 - newyork;
+        }
+      else
+        {
+         range_end = (long)day_start + 8 * 3600 - london;
+         window_end = (long)day_start + rules.window_end_london_hour * 3600 - london;
+        }
+      MqlRates last_bar = ctx.Bar(1);
+      if(last_bar.time == 0)
+         return false;
+      long offset = (long)ctx.server_time - (long)ctx.utc_time;
+      long last_utc = (long)last_bar.time - offset;
+      return (last_utc >= range_end && last_utc < window_end);
+     }
+
    virtual ENUM_ASG_STRATEGY  Id(void) const { return ASG_STRATEGY_SESSION_BREAK; }
    virtual string             Name(void) const { return "S4 Session Breakout"; }
 

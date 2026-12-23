@@ -19,6 +19,10 @@
 #define ASG_PROFILE_COUNT             3
 #define ASG_STYLE_COUNT               4
 #define ASG_STRATEGY_COUNT            6
+#define ASG_SYMBOL_CLASS_COUNT        5
+#define ASG_AUTO_MAX_ROUTE            4
+#define ASG_AUTO_MERGE_BONUS          5
+#define ASG_AUTO_GATE_FILE_DEFAULT    "auto_gate_approvals.csv"
 #define ASG_TAB_COUNT                 4
 #define ASG_REGIME_COUNT              5
 #define ASG_ZOOM_COUNT                9

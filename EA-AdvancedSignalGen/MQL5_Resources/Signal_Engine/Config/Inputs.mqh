@@ -13,6 +13,9 @@ input ENUM_ASG_STRATEGY  InpStrategy           = ASG_STRATEGY_TREND_PULLBACK;
 input ENUM_ASG_STYLE     InpStyle              = ASG_STYLE_DAY;
 input bool               InpAutoResume         = false;
 
+input group "Auto Mode"
+input string             InpAutoGateFile       = ASG_AUTO_GATE_FILE_DEFAULT;
+
 input group "SMC"
 input bool               InpSmcEnabled         = false;
 
@@ -62,6 +65,7 @@ SAsgConfig BuildRuntimeConfig(void)
    SAsgConfig cfg;
    cfg.default_profile        = InpProfile;
    cfg.default_strategy       = InpStrategy;
+   cfg.auto_gate_file         = InpAutoGateFile;
    cfg.default_style          = InpStyle;
    cfg.auto_resume            = InpAutoResume;
    cfg.smc_enabled            = InpSmcEnabled;
