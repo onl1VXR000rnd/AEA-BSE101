@@ -35,7 +35,7 @@ private:
      {
       if(!m_initialized)
          return;
-      if(level == ASG_LOG_DEBUG && !m_debug_enabled)
+      if(level == ASG_LOG_DEBUG)
          return;
 
       m_entries[m_write_index].time_utc    = TimeGMT();

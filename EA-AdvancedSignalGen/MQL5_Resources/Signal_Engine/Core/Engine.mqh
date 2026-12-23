@@ -25,6 +25,8 @@
 #include "../Tracking/ReportExporter.mqh"
 #include "../Fundamental/CalendarExporter.mqh"
 #include "../UI/IndicatorOverlay.mqh"
+#include "../Risk/LotCalculator.mqh"
+#include "../Alert/AlertManager.mqh"
 
 class CEngine : public IHudHost
   {
@@ -40,6 +42,8 @@ private:
    CVirtualTracker         m_tracker;
    CScorecard              m_scorecard;
    CIndicatorOverlay       m_overlay;
+   CAlertManager           m_alerts;
+   bool                    m_data_problem_alerted;
 
    bool                    m_initialized;
    bool                    m_market_ok;
@@ -63,6 +67,8 @@ private:
       m_defaults.smc_enabled = m_config.smc_enabled;
       m_defaults.filter_flags = ASG_FILTER_DEFAULT_MASK;
       m_defaults.overlay_flags = ASG_OVERLAY_DEFAULT_MASK;
+      m_defaults.alert_sound = true;
+      m_defaults.alert_push = true;
       m_defaults.zoom_index = CUiScaler::NearestIndexForPercent(m_config.hud_zoom);
       m_defaults.collapsed = false;
       m_defaults.active_tab = ASG_TAB_SIGNAL;
@@ -296,6 +302,7 @@ public:
       m_error_message = "";
       m_warmup_start = 0;
       m_last_hud_ms = 0;
+      m_data_problem_alerted = false;
      }
 
    int                     OnInit(void)
@@ -329,6 +336,9 @@ public:
       m_signal_engine.SetStyle(m_state.style);
       m_signal_engine.SetProfile(m_state.profile);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
+      m_alerts.Init(GetPointer(m_logger), m_config);
+      m_alerts.SetSound(m_state.alert_sound);
+      m_alerts.SetPush(m_state.alert_push);
       m_chart_renderer.Init(ChartID(), (!m_tester || m_visual));
       m_chart_renderer.SetDensity(m_config.label_density);
       m_overlay.Init((!m_tester || m_visual) ? ChartID() : 0);
@@ -361,6 +371,7 @@ public:
       UpdateEngineActiveFlag();
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
       CReportExporter::ExportMetrics(m_scorecard, _Symbol, _Period);
+      m_alerts.Flush();
       m_logger.Info("Engine stopped (reason " + IntegerToString(reason) + ")");
       if(m_hud_enabled)
          m_hud.Deinit();
@@ -378,6 +389,87 @@ public:
       return CReportExporter::TesterValue(m_scorecard, m_state.profile);
      }
 
+   void                    AlertSignal(const SSignal &signal)
+     {
+      string dir = (signal.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
+      string id_text = m_signal_engine.Registry()->FormatId(signal.id);
+      string message = StringFormat("%s #%s %s %s %s %d | E %s SL %s TP1 %s TP2 %s",
+                                    dir, id_text, signal.symbol,
+                                    CHudTabs::TimeframeText(signal.timeframe),
+                                    CScoreEngine::GradeText(signal.grade), signal.score,
+                                    DoubleToString(signal.entry, _Digits),
+                                    DoubleToString(signal.sl, _Digits),
+                                    DoubleToString(signal.tp1, _Digits),
+                                    DoubleToString(signal.tp2, _Digits));
+      m_alerts.Notify(ASG_ALERT_KIND_SIGNAL, signal.grade, "sig_" + id_text, "SIGNAL", message, true);
+     }
+
+   void                    AlertExit(const STrackRecord &record)
+     {
+      if(record.origin != ASG_ORIGIN_LIVE)
+         return;
+      string status = "CLOSED";
+      if(record.close_status == ASG_SIGNAL_TP2_HIT)
+         status = "TP2 HIT";
+      else if(record.close_status == ASG_SIGNAL_TP1_HIT)
+         status = "TP1 HIT";
+      else if(record.close_status == ASG_SIGNAL_SL_HIT)
+         status = "SL HIT";
+      else if(record.close_status == ASG_SIGNAL_TIME_STOP)
+         status = "TIME STOP";
+      string dir = (record.direction == ASG_DIRECTION_BUY) ? "BUY" : "SELL";
+      string id_text = m_signal_engine.Registry()->FormatId(record.id);
+      string message = StringFormat("%s %s #%s %s %s | TP1 %+.2fR TP2 %+.2fR",
+                                    status, dir, id_text, record.symbol,
+                                    CHudTabs::TimeframeText(record.timeframe),
+                                    record.result_tp1_r, record.result_tp2_r);
+      m_alerts.Notify(ASG_ALERT_KIND_EXIT, ASG_GRADE_NONE,
+                      "exit_" + id_text + "_" + IntegerToString((int)record.close_status),
+                      "EXIT", message, false);
+     }
+
+   void                    AlertsOnTick(void)
+     {
+      if(m_engine_state != ASG_ENGINE_RUNNING)
+         return;
+      SSymbolContext context;
+      m_market.GetContext(context);
+      if(!context.valid && !m_data_problem_alerted)
+        {
+         m_data_problem_alerted = true;
+         string reason = (StringLen(context.error) > 0) ? context.error : "Market snapshot unavailable";
+         m_alerts.Notify(ASG_ALERT_KIND_DATA, ASG_GRADE_NONE,
+                         "data_" + IntegerToString((long)TimeLocal() / 60), "DATA PROBLEM",
+                         _Symbol + " " + CHudTabs::TimeframeText(_Period) + ": " + reason, false);
+        }
+      else if(context.valid)
+         m_data_problem_alerted = false;
+
+      STimeSnapshot time_snapshot;
+      m_market.GetTimeSnapshot(time_snapshot);
+      SCalendarEvent event;
+      int seconds_until = 0;
+      if(m_signal_engine.Calendar().NextEvent(time_snapshot.utc_time, event, seconds_until) &&
+         seconds_until > 0 && seconds_until <= ASG_ALERT_NEWS_LEAD_SEC && event.importance >= 3)
+        {
+         string key = "news_" + event.currency + "_" + IntegerToString((long)event.utc_time);
+         string message = StringFormat("%s HIGH IMPACT %s in %s", event.currency, event.name,
+                                       CHudTabs::Countdown(seconds_until));
+         m_alerts.Notify(ASG_ALERT_KIND_NEWS, ASG_GRADE_NONE, key, "NEWS", message, false);
+        }
+      if(time_snapshot.seconds_to_rollover > 0 &&
+         time_snapshot.seconds_to_rollover <= ASG_ALERT_ROLLOVER_LEAD_SEC &&
+         m_tracker.ActiveCount() > 0)
+        {
+         string key = "rollover_" + IntegerToString((long)time_snapshot.server_time / 3600);
+         string message = StringFormat("Broker rollover in %s with %d active signal(s)",
+                                       CHudTabs::Countdown((long)time_snapshot.seconds_to_rollover),
+                                       m_tracker.ActiveCount());
+         m_alerts.Notify(ASG_ALERT_KIND_ROLLOVER, ASG_GRADE_NONE, key,
+                         "ROLLOVER", message, false);
+        }
+     }
+
    void                    ProcessSignalBar(void)
      {
       if(!m_market.IsNewBar())
@@ -389,8 +481,11 @@ public:
       for(int i = 0; i < m_signal_engine.PendingCount(); i++)
         {
          SSignal pending_signal;
-         if(m_signal_engine.PendingAt(i, pending_signal))
-            m_tracker.Add(pending_signal);
+         if(!m_signal_engine.PendingAt(i, pending_signal))
+            continue;
+         m_tracker.Add(pending_signal);
+         if(pending_signal.origin == ASG_ORIGIN_LIVE)
+            AlertSignal(pending_signal);
         }
       m_signal_engine.ClearPending();
       SProfileEvaluation state;
@@ -428,6 +523,7 @@ public:
             m_signal_engine.Registry()->MarkResult(closed[i].id, closed[i].close_status,
                                                    closed[i].result_tp1_r, closed[i].result_tp2_r,
                                                    closed[i].mfe_r, closed[i].mae_r);
+         AlertExit(closed[i]);
         }
      }
 
@@ -446,6 +542,8 @@ public:
       UpdateDataWaitState();
       ProcessSignalBar();
       TrackerOnTick();
+      m_alerts.OnTick();
+      AlertsOnTick();
       UpdateHudThrottled(m_tester || m_visual);
      }
 
@@ -458,6 +556,8 @@ public:
          CheckWarmup();
       UpdateDataWaitState();
       ProcessSignalBar();
+      m_alerts.OnTick();
+      AlertsOnTick();
       UpdateHudThrottled(false);
      }
 
@@ -513,6 +613,8 @@ public:
       m_signal_engine.SetProfile(m_state.profile);
       m_signal_engine.SetFilterFlags(m_state.filter_flags);
       m_overlay.Sync(_Symbol, _Period, m_state.overlay_flags);
+      m_alerts.SetSound(m_state.alert_sound);
+      m_alerts.SetPush(m_state.alert_push);
       if(m_hud_enabled)
          m_hud.SyncState(m_state);
       CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
@@ -646,6 +748,24 @@ public:
       CHudTabs::BuildSymbolLines(m_config.scanner_symbols, line_one, line_two, symbol_count);
       snapshot.configured_symbols = (line_two != "") ? (line_one + " | " + line_two) : line_one;
       snapshot.configured_symbol_count = symbol_count;
+
+      snapshot.lot_text = "LOT N/A";
+      snapshot.lot_valid = false;
+      snapshot.lot_below_min = false;
+      SProfileEvaluation evaluation;
+      if(m_engine_state == ASG_ENGINE_RUNNING && m_signal_engine.Latest(m_state.profile, evaluation) &&
+         evaluation.has_signal && evaluation.signal.direction != ASG_DIRECTION_NONE &&
+         evaluation.signal.entry > 0.0 && evaluation.signal.sl > 0.0)
+        {
+         SLotResult lot = CLotCalculator::Calculate(_Symbol, evaluation.signal.direction,
+                                                    evaluation.signal.entry, evaluation.signal.sl,
+                                                    AccountInfoDouble(ACCOUNT_EQUITY),
+                                                    m_state.risk_percent,
+                                                    m_market.CommissionPerLot());
+         snapshot.lot_text = lot.text;
+         snapshot.lot_valid = lot.valid;
+         snapshot.lot_below_min = lot.below_min;
+        }
      }
 
    bool                    IsHudEnabled(void) const { return m_hud_enabled; }

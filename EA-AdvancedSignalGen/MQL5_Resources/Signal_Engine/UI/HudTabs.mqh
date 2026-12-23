@@ -48,7 +48,7 @@ public:
          return 168;
 
       int height = ASG_HUD_CONTENT_PAD;
-      height += (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP) * 4;
+      height += (ASG_HUD_ROW_HEIGHT + ASG_HUD_ROW_GAP) * 6;
       height += ASG_HUD_RISK_HINT_H + ASG_HUD_ROW_GAP;
       height += ASG_HUD_CHECKBLOCK_H + ASG_HUD_ROW_GAP;
       height += ASG_HUD_PRIMARY_BUTTON_H + ASG_HUD_ROW_GAP;

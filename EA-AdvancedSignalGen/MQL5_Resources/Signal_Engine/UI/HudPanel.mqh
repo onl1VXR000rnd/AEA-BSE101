@@ -488,6 +488,26 @@ private:
                    CTheme::FontMicro(), false);
       y += row_h + gap;
 
+      // Suggested lot row
+      DrawLabel("section_lot", m_inner_x, y + text_offset, "LOT", CTheme::TextMuted(),
+                CTheme::FontSection(), false);
+      color lot_color = m_snapshot.lot_below_min ? CTheme::Risk() :
+                        (m_snapshot.lot_valid ? CTheme::TextPrimary() : CTheme::TextDim());
+      DrawLabel("lot_info", field_x, y + text_offset,
+                CHudTabs::FitText(m_snapshot.lot_text, MaxChars(field_w, 5)),
+                lot_color, CTheme::FontBody(), false);
+      y += row_h + gap;
+
+      // Alert channel toggles
+      int half_w = (field_w - m_scaler.Px(4)) / 2;
+      DrawButton("alert_push", field_x, y, half_w, row_h,
+                 m_state.alert_push ? "PUSH [ON]" : "PUSH [OFF]",
+                 m_state.alert_push, false, false);
+      DrawButton("alert_sound", field_x + half_w + m_scaler.Px(4), y, half_w, row_h,
+                 m_state.alert_sound ? "SOUND [ON]" : "SOUND [OFF]",
+                 m_state.alert_sound, false, false);
+      y += row_h + gap;
+
       DrawRiskHint(y);
       y += m_scaler.Px(ASG_HUD_RISK_HINT_H) + gap;
 
@@ -1019,6 +1039,24 @@ public:
          m_state.smc_enabled = !m_state.smc_enabled;
          Persist();
          LogInfo("SMC/ICT overlay " + (m_state.smc_enabled ? "ON" : "OFF"));
+         Rebuild();
+         return;
+        }
+      if(suffix == "alert_push")
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         m_state.alert_push = !m_state.alert_push;
+         Persist();
+         LogInfo("Push alerts " + (m_state.alert_push ? "ON" : "OFF"));
+         Rebuild();
+         return;
+        }
+      if(suffix == "alert_sound")
+        {
+         m_dropdown = ASG_DROPDOWN_NONE;
+         m_state.alert_sound = !m_state.alert_sound;
+         Persist();
+         LogInfo("Sound alerts " + (m_state.alert_sound ? "ON" : "OFF"));
          Rebuild();
          return;
         }

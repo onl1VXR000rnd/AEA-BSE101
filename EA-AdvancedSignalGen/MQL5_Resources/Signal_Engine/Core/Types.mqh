@@ -90,6 +90,8 @@ struct SAsgState
    bool                    engine_was_running;
    int                     filter_flags;
    int                     overlay_flags;
+   bool                    alert_sound;
+   bool                    alert_push;
   };
 
 struct SResolvedSymbol
@@ -300,6 +302,9 @@ struct SHudSnapshot
    string                  suggested_timeframe_text;
    string                  configured_symbols;
    int                     configured_symbol_count;
+   string                  lot_text;
+   bool                    lot_valid;
+   bool                    lot_below_min;
   };
 
 #endif // ASG_TYPES_MQH

@@ -111,6 +111,10 @@ public:
             loaded.filter_flags = (int)StringToInteger(value);
          else if(key == "overlay_flags")
             loaded.overlay_flags = (int)StringToInteger(value);
+         else if(key == "alert_sound")
+            loaded.alert_sound = (StringToInteger(value) != 0);
+         else if(key == "alert_push")
+            loaded.alert_push = (StringToInteger(value) != 0);
         }
       FileClose(handle);
 
@@ -158,6 +162,8 @@ public:
       FileWriteString(handle, "engine_was_running=" + IntegerToString(state.engine_was_running ? 1 : 0) + "\r\n");
       FileWriteString(handle, "filter_flags=" + IntegerToString(state.filter_flags) + "\r\n");
       FileWriteString(handle, "overlay_flags=" + IntegerToString(state.overlay_flags) + "\r\n");
+      FileWriteString(handle, "alert_sound=" + IntegerToString(state.alert_sound ? 1 : 0) + "\r\n");
+      FileWriteString(handle, "alert_push=" + IntegerToString(state.alert_push ? 1 : 0) + "\r\n");
       FileFlush(handle);
       FileClose(handle);
       if(logger != NULL)

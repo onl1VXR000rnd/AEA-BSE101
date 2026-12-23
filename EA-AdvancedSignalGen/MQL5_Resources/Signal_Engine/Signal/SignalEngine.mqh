@@ -398,6 +398,15 @@ public:
 
    void                    ClearPending(void) { m_pending_count = 0; }
 
+   bool                    Latest(const ENUM_ASG_PROFILE profile, SProfileEvaluation &evaluation) const
+     {
+      int index = (int)profile;
+      if(index < 0 || index >= ASG_PROFILE_COUNT)
+         return false;
+      evaluation = m_latest[index];
+      return true;
+     }
+
    int                     OnClosedBar(void)
      {
       m_pending_count = 0;
