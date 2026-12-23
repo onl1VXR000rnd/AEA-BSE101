@@ -1,0 +1,209 @@
+//+------------------------------------------------------------------+
+//| Enums.mqh                                                         |
+//| Enumerations shared by Core, Market, Signal and Presentation      |
+//+------------------------------------------------------------------+
+#ifndef ASG_ENUMS_MQH
+#define ASG_ENUMS_MQH
+
+enum ENUM_ASG_PROFILE
+  {
+   ASG_PROFILE_STANDARD   = 0,
+   ASG_PROFILE_ADAPTIVE   = 1,
+   ASG_PROFILE_AGGRESSIVE = 2
+  };
+
+enum ENUM_ASG_STYLE
+  {
+   ASG_STYLE_SCALPING = 0,
+   ASG_STYLE_DAY      = 1,
+   ASG_STYLE_SWING    = 2,
+   ASG_STYLE_POSITION = 3
+  };
+
+enum ENUM_ASG_STRATEGY
+  {
+   ASG_STRATEGY_TREND_PULLBACK = 0,
+   ASG_STRATEGY_DONCHIAN       = 1,
+   ASG_STRATEGY_MEAN_REVERSION = 2,
+   ASG_STRATEGY_SESSION_BREAK  = 3,
+   ASG_STRATEGY_PRICE_ACTION   = 4,
+   ASG_STRATEGY_AUTO           = 5
+  };
+
+enum ENUM_ASG_ENGINE_STATE
+  {
+   ASG_ENGINE_STOPPED    = 0,
+   ASG_ENGINE_WARMING_UP = 1,
+   ASG_ENGINE_RUNNING    = 2,
+   ASG_ENGINE_DATA_WAIT  = 3,
+   ASG_ENGINE_NEWS_PAUSE = 4,
+   ASG_ENGINE_ERROR      = 5
+  };
+
+enum ENUM_ASG_TAB
+  {
+   ASG_TAB_SIGNAL  = 0,
+   ASG_TAB_SCANNER = 1,
+   ASG_TAB_STATS   = 2,
+   ASG_TAB_NEWS    = 3
+  };
+
+enum ENUM_ASG_LABEL_DENSITY
+  {
+   ASG_DENSITY_MINIMAL  = 0,
+   ASG_DENSITY_STANDARD = 1,
+   ASG_DENSITY_FULL     = 2
+  };
+
+enum ENUM_ASG_TIME_RULE
+  {
+   ASG_TIME_AUTO    = 0,
+   ASG_TIME_FIXED   = 1,
+   ASG_TIME_US_DST  = 2,
+   ASG_TIME_EU_DST  = 3,
+   ASG_TIME_UNSURE  = 4
+  };
+
+enum ENUM_ASG_SYMBOL_CLASS
+  {
+   ASG_CLASS_FOREX  = 0,
+   ASG_CLASS_METAL  = 1,
+   ASG_CLASS_INDEX  = 2,
+   ASG_CLASS_CRYPTO = 3,
+   ASG_CLASS_OTHER  = 4
+  };
+
+enum ENUM_ASG_BIAS
+  {
+   ASG_BIAS_BEARISH   = -1,
+   ASG_BIAS_UNCERTAIN = 0,
+   ASG_BIAS_BULLISH   = 1
+  };
+
+enum ENUM_ASG_MOMENTUM
+  {
+   ASG_MOMENTUM_DOWN      = -1,
+   ASG_MOMENTUM_UNCERTAIN = 0,
+   ASG_MOMENTUM_UP        = 1
+  };
+
+enum ENUM_ASG_REGIME
+  {
+   ASG_REGIME_TREND      = 0,
+   ASG_REGIME_EXPANSION  = 1,
+   ASG_REGIME_RANGE      = 2,
+   ASG_REGIME_TRANSITION = 3,
+   ASG_REGIME_SHOCK      = 4
+  };
+
+enum ENUM_ASG_SESSION
+  {
+   ASG_SESSION_ASIA      = 0,
+   ASG_SESSION_LONDON    = 1,
+   ASG_SESSION_OVERLAP   = 2,
+   ASG_SESSION_NEW_YORK  = 3,
+   ASG_SESSION_ROLLOVER  = 4
+  };
+
+enum ENUM_ASG_DIRECTION
+  {
+   ASG_DIRECTION_NONE = 0,
+   ASG_DIRECTION_BUY  = 1,
+   ASG_DIRECTION_SELL = 2
+  };
+
+enum ENUM_ASG_SIGNAL_STATUS
+  {
+   ASG_SIGNAL_WAIT       = 0,
+   ASG_SIGNAL_SETUP      = 1,
+   ASG_SIGNAL_CONFIRMED  = 2,
+   ASG_SIGNAL_ACTIVE     = 3,
+   ASG_SIGNAL_TP1_HIT    = 4,
+   ASG_SIGNAL_TP2_HIT    = 5,
+   ASG_SIGNAL_SL_HIT     = 6,
+   ASG_SIGNAL_TIME_STOP  = 7,
+   ASG_SIGNAL_CANCELLED  = 8
+  };
+
+enum ENUM_ASG_GRADE
+  {
+   ASG_GRADE_NONE = 0,
+   ASG_GRADE_A    = 1,
+   ASG_GRADE_B    = 2,
+   ASG_GRADE_C    = 3
+  };
+
+enum ENUM_ASG_ORIGIN
+  {
+   ASG_ORIGIN_LIVE     = 0,
+   ASG_ORIGIN_PARALLEL = 1,
+   ASG_ORIGIN_HIST     = 2,
+   ASG_ORIGIN_SHADOW   = 3
+  };
+
+enum ENUM_ASG_PATTERN
+  {
+   ASG_PATTERN_NONE            = 0,
+   ASG_PATTERN_PINBAR          = 1,
+   ASG_PATTERN_BULL_ENGULFING  = 2,
+   ASG_PATTERN_BEAR_ENGULFING  = 3,
+   ASG_PATTERN_MORNING_STAR    = 4,
+   ASG_PATTERN_EVENING_STAR    = 5,
+   ASG_PATTERN_REJECTION       = 6
+  };
+
+enum ENUM_ASG_REJECT_REASON
+  {
+   ASG_REJECT_NONE        = 0,
+   ASG_REJECT_COST        = 1,
+   ASG_REJECT_NEWS        = 2,
+   ASG_REJECT_SESSION     = 3,
+   ASG_REJECT_TREND       = 4,
+   ASG_REJECT_REGIME      = 5,
+   ASG_REJECT_VOLATILITY  = 6,
+   ASG_REJECT_VOLUME      = 7,
+   ASG_REJECT_SCORE       = 8,
+   ASG_REJECT_DATA        = 9,
+   ASG_REJECT_DUPLICATE   = 10,
+   ASG_REJECT_STRUCTURE   = 11,
+   ASG_REJECT_UNSUPPORTED = 12,
+   ASG_REJECT_COOLDOWN    = 13
+  };
+
+enum ENUM_ASG_INDICATOR
+  {
+   ASG_IND_EMA   = 0,
+   ASG_IND_ATR   = 1,
+   ASG_IND_ADX   = 2,
+   ASG_IND_RSI   = 3,
+   ASG_IND_BANDS = 4,
+   ASG_IND_MACD  = 5
+  };
+
+enum ENUM_ASG_LOG_LEVEL
+  {
+   ASG_LOG_INFO   = 0,
+   ASG_LOG_SIGNAL = 1,
+   ASG_LOG_REJECT = 2,
+   ASG_LOG_WARN   = 3,
+   ASG_LOG_ERROR  = 4,
+   ASG_LOG_DEBUG  = 5
+  };
+
+enum ENUM_ASG_HOTKEY
+  {
+   ASG_HOTKEY_NONE          = 0,
+   ASG_HOTKEY_ZOOM_IN       = 1,
+   ASG_HOTKEY_ZOOM_OUT      = 2,
+   ASG_HOTKEY_ZOOM_RESET    = 3,
+   ASG_HOTKEY_CLOSE_OVERLAY = 4
+  };
+
+enum ENUM_ASG_DROPDOWN
+  {
+   ASG_DROPDOWN_NONE     = 0,
+   ASG_DROPDOWN_STRATEGY = 1,
+   ASG_DROPDOWN_STYLE    = 2
+  };
+
+#endif // ASG_ENUMS_MQH

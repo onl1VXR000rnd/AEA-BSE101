@@ -1,0 +1,529 @@
+//+------------------------------------------------------------------+
+//| Engine.mqh                                                        |
+//| Application controller: lifecycle, state machine, HUD hosting     |
+//+------------------------------------------------------------------+
+#ifndef ASG_ENGINE_MQH
+#define ASG_ENGINE_MQH
+
+#include "Defines.mqh"
+#include "Enums.mqh"
+#include "Types.mqh"
+#include "Logger.mqh"
+#include "StateStore.mqh"
+#include "../Config/Inputs.mqh"
+#include "../Config/ProfilePresets.mqh"
+#include "../Config/StylePresets.mqh"
+#include "../Market/MarketLayer.mqh"
+#include "../Market/SymbolResolver.mqh"
+#include "../UI/Theme.mqh"
+#include "../UI/UiScaler.mqh"
+#include "../UI/HudPanel.mqh"
+
+class CEngine : public IHudHost
+  {
+private:
+   SAsgConfig              m_config;
+   SAsgState               m_state;
+   SAsgState               m_defaults;
+   CLogger                 m_logger;
+   CMarketLayer            m_market;
+   CHudPanel               m_hud;
+
+   bool                    m_initialized;
+   bool                    m_market_ok;
+   bool                    m_tester;
+   bool                    m_visual;
+   bool                    m_hud_enabled;
+   bool                    m_warned_not_visual;
+
+   ENUM_ASG_ENGINE_STATE   m_engine_state;
+   string                  m_status_headline;
+   string                  m_status_detail;
+   string                  m_error_message;
+   datetime                m_warmup_start;
+   uint                    m_last_hud_ms;
+
+   void                    BuildDefaults(void)
+     {
+      m_defaults.profile = m_config.default_profile;
+      m_defaults.strategy = m_config.default_strategy;
+      m_defaults.style = m_config.default_style;
+      m_defaults.smc_enabled = m_config.smc_enabled;
+      m_defaults.zoom_index = CUiScaler::NearestIndexForPercent(m_config.hud_zoom);
+      m_defaults.collapsed = false;
+      m_defaults.active_tab = ASG_TAB_SIGNAL;
+      if(m_config.risk_percent > 0.0)
+        {
+         double risk = m_config.risk_percent;
+         if(risk < ASG_RISK_MIN_PERCENT)
+            risk = ASG_RISK_MIN_PERCENT;
+         if(risk > ASG_RISK_MAX_PERCENT)
+            risk = ASG_RISK_MAX_PERCENT;
+         m_defaults.risk_percent = NormalizeDouble(risk, 2);
+         m_defaults.risk_custom = true;
+        }
+      else
+        {
+         m_defaults.risk_percent = CStylePresets::Get(m_defaults.style).default_risk_percent;
+         m_defaults.risk_custom = false;
+        }
+      m_defaults.engine_was_running = false;
+     }
+
+   void                    NormalizeState(void)
+     {
+      if(!m_state.risk_custom)
+        {
+         m_state.risk_percent = CStylePresets::Get(m_state.style).default_risk_percent;
+         return;
+        }
+      if(m_state.risk_percent < ASG_RISK_MIN_PERCENT)
+         m_state.risk_percent = ASG_RISK_MIN_PERCENT;
+      if(m_state.risk_percent > ASG_RISK_MAX_PERCENT)
+         m_state.risk_percent = ASG_RISK_MAX_PERCENT;
+     }
+
+   string                  StateShortLabel(const ENUM_ASG_ENGINE_STATE state) const
+     {
+      if(state == ASG_ENGINE_STOPPED)
+         return "STOPPED";
+      if(state == ASG_ENGINE_WARMING_UP)
+         return "WARMING";
+      if(state == ASG_ENGINE_RUNNING)
+         return "RUNNING";
+      if(state == ASG_ENGINE_DATA_WAIT)
+         return "DATA WAIT";
+      if(state == ASG_ENGINE_NEWS_PAUSE)
+         return "NEWS PAUSE";
+      if(state == ASG_ENGINE_ERROR)
+         return "ERROR";
+      return "STOPPED";
+     }
+
+   void                    SetStatusForState(const ENUM_ASG_ENGINE_STATE state, const string detail)
+     {
+      if(state == ASG_ENGINE_STOPPED)
+        {
+         m_status_headline = "ENGINE STOPPED";
+         m_status_detail = "Press START ALGO ENGINE to warm up market data.";
+        }
+      else if(state == ASG_ENGINE_WARMING_UP)
+        {
+         m_status_headline = "WARMING UP MARKET DATA";
+         m_status_detail = (StringLen(detail) > 0) ? detail : "Loading price history and indicators.";
+        }
+      else if(state == ASG_ENGINE_RUNNING)
+        {
+         m_status_headline = "MARKET LAYER READY";
+         m_status_detail = "Signal core arrives in Part 04. Market data and controls are live.";
+        }
+      else if(state == ASG_ENGINE_DATA_WAIT)
+        {
+         m_status_headline = "DATA WAIT";
+         m_status_detail = "History is not synchronized. Engine resumes when data returns.";
+        }
+      else if(state == ASG_ENGINE_NEWS_PAUSE)
+        {
+         m_status_headline = "NEWS PAUSE";
+         m_status_detail = "News module arrives in Part 06.";
+        }
+      else
+        {
+         m_status_headline = "ENGINE ERROR";
+         m_status_detail = (StringLen(detail) > 0) ? detail : "Engine stopped with an error.";
+        }
+     }
+
+   void                    SetEngineState(const ENUM_ASG_ENGINE_STATE state, const string detail)
+     {
+      if(state == m_engine_state)
+        {
+         if(StringLen(detail) > 0)
+            SetStatusForState(state, detail);
+         return;
+        }
+      m_engine_state = state;
+      SetStatusForState(state, detail);
+      if(state == ASG_ENGINE_STOPPED)
+         m_logger.Info("Engine state: STOPPED");
+      else if(state == ASG_ENGINE_WARMING_UP)
+         m_logger.Info("Engine state: WARMING_UP");
+      else if(state == ASG_ENGINE_RUNNING)
+         m_logger.Info("Engine started, profile " + CProfilePresets::Name(m_state.profile) + " on " +
+                       _Symbol + " " + CHudTabs::TimeframeText(_Period));
+      else if(state == ASG_ENGINE_DATA_WAIT)
+         m_logger.Warn("Engine state: DATA_WAIT - " + detail);
+      else if(state == ASG_ENGINE_NEWS_PAUSE)
+         m_logger.Warn("Engine state: NEWS_PAUSE");
+      else
+         m_logger.Error("Engine state: ERROR - " + m_status_detail);
+     }
+
+   bool                    ShouldAutoStart(void) const
+     {
+      if(m_tester)
+         return true;
+      if(!m_state.engine_was_running)
+         return false;
+      if(m_config.auto_resume)
+         return true;
+      int reason = UninitializeReason();
+      return (reason == REASON_CHARTCHANGE || reason == REASON_PARAMETERS ||
+              reason == REASON_RECOMPILE || reason == REASON_TEMPLATE ||
+              reason == REASON_ACCOUNT);
+     }
+
+   void                    RequestStart(void)
+     {
+      if(!m_market_ok)
+        {
+         m_error_message = (StringLen(m_market.InitError()) > 0) ? m_market.InitError() :
+                           "Market layer unavailable";
+         SetEngineState(ASG_ENGINE_ERROR, m_error_message);
+         return;
+        }
+      m_warmup_start = TimeCurrent();
+      m_error_message = "";
+      SetEngineState(ASG_ENGINE_WARMING_UP, "");
+      CheckWarmup();
+     }
+
+   void                    RequestStop(void)
+     {
+      if(m_engine_state == ASG_ENGINE_STOPPED)
+         return;
+      SetEngineState(ASG_ENGINE_STOPPED, "");
+     }
+
+   void                    UpdateEngineActiveFlag(void)
+     {
+      m_state.engine_was_running = (m_engine_state != ASG_ENGINE_STOPPED &&
+                                    m_engine_state != ASG_ENGINE_ERROR);
+     }
+
+   void                    CheckWarmup(void)
+     {
+      if(m_engine_state != ASG_ENGINE_WARMING_UP)
+         return;
+      if(!m_market_ok)
+        {
+         m_error_message = (StringLen(m_market.InitError()) > 0) ? m_market.InitError() :
+                           "Market layer unavailable";
+         SetEngineState(ASG_ENGINE_ERROR, m_error_message);
+         return;
+        }
+
+      SDataReadiness readiness = m_market.CheckReadiness();
+      if(!readiness.ready)
+        {
+         m_status_detail = readiness.progress_text;
+         datetime now = TimeCurrent();
+         if(m_warmup_start > 0 && now - m_warmup_start >= ASG_WARMUP_TIMEOUT_SECONDS)
+           {
+            m_error_message = "Market data warm-up timed out: " + readiness.blocking_reason;
+            m_logger.Error(m_error_message);
+            SetEngineState(ASG_ENGINE_ERROR, m_error_message);
+           }
+         return;
+        }
+
+      if(!m_market.WarmIndicators())
+        {
+         m_error_message = "Indicator initialization failed";
+         SetEngineState(ASG_ENGINE_ERROR, m_error_message);
+         return;
+        }
+      SetEngineState(ASG_ENGINE_RUNNING, "");
+     }
+
+   void                    UpdateDataWaitState(void)
+     {
+      if(m_engine_state != ASG_ENGINE_RUNNING && m_engine_state != ASG_ENGINE_DATA_WAIT)
+         return;
+      SSymbolContext context;
+      m_market.GetContext(context);
+      bool data_ok = (context.valid && !context.stale);
+      bool market_open = m_market.IsMarketOpen();
+
+      if(m_engine_state == ASG_ENGINE_RUNNING && market_open && !data_ok)
+        {
+         string reason = (StringLen(context.error) > 0) ? context.error : "Market data is stale";
+         SetEngineState(ASG_ENGINE_DATA_WAIT, reason);
+        }
+      else if(m_engine_state == ASG_ENGINE_DATA_WAIT && market_open && data_ok)
+        {
+         SetEngineState(ASG_ENGINE_RUNNING, "");
+        }
+     }
+
+   void                    UpdateHudThrottled(const bool force)
+     {
+      if(!m_hud_enabled)
+         return;
+      uint now = GetTickCount();
+      if(!force && m_last_hud_ms != 0 && (now - m_last_hud_ms) < ASG_HUD_REFRESH_MS)
+         return;
+      m_last_hud_ms = now;
+      m_hud.UpdateDynamic();
+     }
+
+public:
+                        CEngine(void)
+     {
+      m_initialized = false;
+      m_market_ok = false;
+      m_tester = false;
+      m_visual = false;
+      m_hud_enabled = false;
+      m_warned_not_visual = false;
+      m_engine_state = ASG_ENGINE_STOPPED;
+      m_status_headline = "";
+      m_status_detail = "";
+      m_error_message = "";
+      m_warmup_start = 0;
+      m_last_hud_ms = 0;
+     }
+
+   int                     OnInit(void)
+     {
+      m_config = BuildRuntimeConfig();
+      m_logger.Init(m_config.debug_log);
+      m_tester = (MQLInfoInteger(MQL_TESTER) != 0);
+      m_visual = (MQLInfoInteger(MQL_VISUAL_MODE) != 0);
+
+      BuildDefaults();
+      m_state = m_defaults;
+      CStateStore::Load(ChartID(), m_state, m_defaults, true, GetPointer(m_logger));
+      NormalizeState();
+
+      m_market_ok = m_market.Init(_Symbol, _Period, m_config, GetPointer(m_logger));
+      if(m_market_ok)
+         m_market.SetStyle(m_state.style, m_state.profile);
+      else
+        {
+         m_error_message = (StringLen(m_market.InitError()) > 0) ? m_market.InitError() :
+                           "Market layer initialization failed";
+         m_logger.Error("Market layer initialization failed: " + m_error_message);
+        }
+
+      m_engine_state = ASG_ENGINE_STOPPED;
+      SetStatusForState(ASG_ENGINE_STOPPED, "");
+      if(!m_market_ok)
+         SetEngineState(ASG_ENGINE_ERROR, m_error_message);
+
+      m_hud_enabled = (!m_tester || m_visual);
+      if(m_hud_enabled)
+         m_hud.Init((int)ChartID(), GetPointer(this), m_state, GetPointer(m_logger));
+
+      m_logger.Info(ASG_PROGRAM_NAME + " " + ASG_VERSION + " initialized on " + _Symbol + " " +
+                    CHudTabs::TimeframeText(_Period) + ", profile " +
+                    CProfilePresets::Name(m_state.profile));
+
+      m_initialized = true;
+
+      if(m_market_ok && ShouldAutoStart())
+         RequestStart();
+
+      if(!m_tester)
+         EventSetMillisecondTimer(ASG_HUD_REFRESH_MS);
+
+      return INIT_SUCCEEDED;
+     }
+
+   void                    OnDeinit(const int reason)
+     {
+      if(!m_initialized)
+         return;
+      UpdateEngineActiveFlag();
+      CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+      m_logger.Info("Engine stopped (reason " + IntegerToString(reason) + ")");
+      if(m_hud_enabled)
+         m_hud.Deinit();
+      m_market.Deinit();
+      EventKillTimer();
+      m_logger.Deinit();
+      m_initialized = false;
+     }
+
+   double                  OnTester(void)
+     {
+      return 0.0;
+     }
+
+   void                    OnTick(void)
+     {
+      if(!m_initialized)
+         return;
+      if(!m_tester && !m_visual && !m_warned_not_visual)
+        {
+         m_warned_not_visual = true;
+         m_logger.Info("Visual mode is off; HUD updates are suspended until visual mode is enabled.");
+        }
+      m_market.OnTick();
+      if(m_engine_state == ASG_ENGINE_WARMING_UP)
+         CheckWarmup();
+      UpdateDataWaitState();
+      UpdateHudThrottled(m_tester || m_visual);
+     }
+
+   void                    OnTimer(void)
+     {
+      if(!m_initialized)
+         return;
+      m_market.Refresh();
+      if(m_engine_state == ASG_ENGINE_WARMING_UP)
+         CheckWarmup();
+      UpdateDataWaitState();
+      UpdateHudThrottled(false);
+     }
+
+   void                    OnChartEvent(const int id, const long &lparam, const double &dparam,
+                                       const string &sparam)
+     {
+      if(!m_initialized || !m_hud_enabled)
+         return;
+      if(id == CHARTEVENT_OBJECT_CLICK)
+        {
+         m_hud.OnObjectClick(sparam);
+         return;
+        }
+      if(id == CHARTEVENT_OBJECT_ENDEDIT)
+        {
+         m_hud.OnEditEnd(sparam);
+         return;
+        }
+      if(id == CHARTEVENT_KEYDOWN)
+        {
+         m_hud.OnKeyDown(lparam);
+         return;
+        }
+      if(id == CHARTEVENT_CHART_CHANGE)
+        {
+         m_hud.OnChartResize();
+         return;
+        }
+      if(id == CHARTEVENT_CLICK)
+        {
+         m_hud.OnChartClick();
+         return;
+        }
+     }
+
+   //--- IHudHost implementation
+   virtual void            HostToggleEngine(void)
+     {
+      if(m_engine_state == ASG_ENGINE_STOPPED || m_engine_state == ASG_ENGINE_ERROR)
+         RequestStart();
+      else
+         RequestStop();
+      UpdateEngineActiveFlag();
+      CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+     }
+
+   virtual void            HostStateChanged(const SAsgState &state)
+     {
+      m_state = state;
+      NormalizeState();
+      m_market.SetStyle(m_state.style, m_state.profile);
+      if(m_hud_enabled)
+         m_hud.SyncState(m_state);
+      CStateStore::Save(ChartID(), m_state, GetPointer(m_logger));
+     }
+
+   virtual void            HostSwitchTimeframe(const ENUM_TIMEFRAMES timeframe)
+     {
+      m_logger.Info("Chart timeframe switch requested: " + CHudTabs::TimeframeText(_Period) +
+                    " -> " + CHudTabs::TimeframeText(timeframe));
+      if(!ChartSetSymbolPeriod(0, _Symbol, timeframe))
+         m_logger.Warn("Chart timeframe switch failed, code " + IntegerToString(GetLastError()));
+     }
+
+   virtual void            HostGetSnapshot(SHudSnapshot &snapshot)
+     {
+      SResolvedSymbol resolved;
+      m_market.GetResolved(resolved);
+      SSymbolContext context;
+      m_market.GetContext(context);
+      STimeSnapshot time_snapshot;
+      m_market.GetTimeSnapshot(time_snapshot);
+      SDataReadiness readiness = m_market.CheckReadiness();
+
+      snapshot.engine_state = m_engine_state;
+      snapshot.engine_active = (m_engine_state != ASG_ENGINE_STOPPED &&
+                                m_engine_state != ASG_ENGINE_ERROR);
+      snapshot.state_label = StateShortLabel(m_engine_state);
+      snapshot.status_headline = m_status_headline;
+      snapshot.status_detail = m_status_detail;
+
+      snapshot.chart_symbol = _Symbol;
+      snapshot.symbol = (StringLen(resolved.broker_symbol) > 0) ? resolved.broker_symbol : _Symbol;
+      snapshot.timeframe_text = CHudTabs::TimeframeText(_Period);
+      snapshot.class_text = m_market_ok ? CSymbolResolver::ClassName(context.symbol_class) : "UNKNOWN";
+      snapshot.market_valid = context.valid;
+      if(!context.valid)
+        {
+         if(StringLen(context.error) > 0)
+            snapshot.market_error = context.error;
+         else if(!m_market_ok)
+            snapshot.market_error = m_error_message;
+         else
+            snapshot.market_error = "Waiting for first tick";
+        }
+      else
+         snapshot.market_error = "";
+
+      snapshot.market_open = time_snapshot.market_open;
+      snapshot.session_text = CTimeService::SessionName(time_snapshot.session);
+      snapshot.rollover_text = CHudTabs::Countdown(time_snapshot.seconds_to_rollover);
+      snapshot.server_time_text = CHudTabs::HHMM(time_snapshot.server_time);
+      snapshot.utc_time_text = CHudTabs::HHMM(time_snapshot.utc_time);
+      snapshot.local_time_text = CHudTabs::HHMM(time_snapshot.local_time);
+      snapshot.server_offset_text = m_market.TimeOffsetText();
+      snapshot.time_rule_text = m_market.TimeRuleName();
+      snapshot.time_warning = m_market.TimeWarning();
+
+      snapshot.bid = context.bid;
+      snapshot.ask = context.ask;
+      snapshot.spread_points = context.spread_points;
+      snapshot.atr = m_market.Atr();
+      snapshot.atr_valid = m_market.AtrValid();
+      snapshot.adx = m_market.Adx();
+      snapshot.adx_valid = m_market.AdxValid();
+
+      double max_cost_r = m_market.MaxCostR(m_state.profile, m_state.style);
+      snapshot.max_cost_r = max_cost_r;
+      snapshot.commission_known = m_market.CommissionKnown();
+      snapshot.commission_per_lot = m_market.CommissionPerLot();
+      snapshot.cost_valid = (m_market_ok && m_market.CommissionKnown());
+      snapshot.cost_gate_passed = snapshot.cost_valid;
+      if(snapshot.cost_valid)
+        {
+         snapshot.cost_text = "COST GATE " + DoubleToString(max_cost_r, 2) + "R  COMM " +
+                              DoubleToString(snapshot.commission_per_lot, 2) + "/LOT";
+        }
+      else
+        {
+         snapshot.cost_text = "COST N/A";
+        }
+
+      snapshot.data_ready = readiness.ready;
+      snapshot.data_progress = readiness.progress_text;
+
+      SStyleRules style_rules = CStylePresets::Get(m_state.style);
+      snapshot.tf_mismatch = !CStylePresets::SupportsTimeframe(m_state.style, _Period);
+      snapshot.suggested_timeframe = style_rules.default_tf;
+      snapshot.suggested_timeframe_text = CHudTabs::TimeframeText(style_rules.default_tf);
+
+      string line_one = "";
+      string line_two = "";
+      int symbol_count = 0;
+      CHudTabs::BuildSymbolLines(m_config.scanner_symbols, line_one, line_two, symbol_count);
+      snapshot.configured_symbols = (line_two != "") ? (line_one + " | " + line_two) : line_one;
+      snapshot.configured_symbol_count = symbol_count;
+     }
+
+   bool                    IsHudEnabled(void) const { return m_hud_enabled; }
+   ENUM_ASG_ENGINE_STATE   EngineState(void) const { return m_engine_state; }
+  };
+
+#endif // ASG_ENGINE_MQH
