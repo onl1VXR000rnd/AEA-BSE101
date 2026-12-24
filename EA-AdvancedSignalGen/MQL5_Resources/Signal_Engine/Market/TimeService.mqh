@@ -108,6 +108,7 @@ private:
       return 0;
      }
 
+public:
    static int              NewYorkOffsetSeconds(const datetime utc_time)
      {
       return -5 * ASG_SECONDS_HOUR + (IsUsDstActive(utc_time) ? ASG_SECONDS_HOUR : 0);
@@ -117,6 +118,8 @@ private:
      {
       return (IsEuDstActive(utc_time) ? ASG_SECONDS_HOUR : 0);
      }
+
+private:
 
    static datetime         DayStartUtc(const datetime timestamp)
      {

@@ -585,6 +585,7 @@ private:
 
       int best_index = -1;
       SScoreResult best_score;
+      ZeroMemory(best_score);
       for(int i = 0; i < valid_count; i++)
         {
          int idx = valid_indices[i];

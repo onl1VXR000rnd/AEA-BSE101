@@ -44,12 +44,13 @@ private:
       if(!EnsureCommonFolder())
          return false;
       string path = ASG_SIGNALS_FOLDER + "\\" + file_name;
-      bool exists = (FileIsExist(path, FILE_COMMON) &&
-                     FileSize(path, FILE_COMMON) > 0);
+      bool exists = FileIsExist(path, FILE_COMMON);
       int handle = FileOpen(path, FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON |
                             FILE_SHARE_READ | FILE_SHARE_WRITE);
       if(handle == INVALID_HANDLE)
          return false;
+      if(exists && FileSize(handle) == 0)
+         exists = false;
       FileSeek(handle, 0, SEEK_END);
       bool ok = true;
       if(!exists && StringLen(header) > 0)

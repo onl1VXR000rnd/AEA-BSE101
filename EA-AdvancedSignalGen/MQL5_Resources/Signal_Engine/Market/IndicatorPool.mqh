@@ -31,7 +31,7 @@ private:
    CLogger                 *m_logger;
    int                     m_failure_count;
 
-   int                     BuildKey(const ENUM_ASG_INDICATOR kind, const string symbol,
+   string                  BuildKey(const ENUM_ASG_INDICATOR kind, const string symbol,
                                     const ENUM_TIMEFRAMES timeframe, const int period,
                                     const int aux1, const int aux2, const int aux3) const
      {

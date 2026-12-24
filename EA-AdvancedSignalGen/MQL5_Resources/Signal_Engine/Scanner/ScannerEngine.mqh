@@ -416,7 +416,7 @@ public:
 
    string                  ProfileName(const ENUM_ASG_PROFILE profile) const
      {
-      if(profile == ASG_PROFILE_CONSERVATIVE)
+      if(profile == ASG_PROFILE_STANDARD)
          return "Conservative";
       if(profile == ASG_PROFILE_AGGRESSIVE)
          return "Aggressive";
