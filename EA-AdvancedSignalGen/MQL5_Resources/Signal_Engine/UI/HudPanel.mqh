@@ -41,7 +41,7 @@ public:
 class CHudPanel
   {
 private:
-   int                     m_chart_id;
+   long                    m_chart_id;
    IHudHost               *m_host;
    CLogger                *m_logger;
    SAsgState               m_state;
@@ -835,7 +835,7 @@ public:
       m_rect_switch_tf = m_rect_strategy;
      }
 
-   bool                    Init(const int chart_id, IHudHost *host, const SAsgState &state,
+   bool                    Init(const long chart_id, IHudHost *host, const SAsgState &state,
                                CLogger *logger)
      {
       m_chart_id = chart_id;
@@ -858,6 +858,12 @@ public:
       if(m_host != NULL)
          m_host.HostGetSnapshot(m_snapshot);
       Rebuild();
+      if(!CUiControls::Exists(m_chart_id, Name("panel")))
+        {
+         m_logger.Error(StringFormat("HUD panel object could not be created on chart %I64d, error %d",
+                                     chart_id, GetLastError()));
+         return false;
+        }
       return true;
      }
 

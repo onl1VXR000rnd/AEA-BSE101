@@ -11,7 +11,7 @@
 class CKeyboardHandler
   {
 private:
-   int                     m_chart_id;
+   long                    m_chart_id;
    int                     m_last_chart_scale;
    bool                    m_has_scale;
 
@@ -28,7 +28,7 @@ public:
       m_has_scale = false;
      }
 
-   void                    Init(const int chart_id)
+   void                    Init(const long chart_id)
      {
       m_chart_id = chart_id;
       m_last_chart_scale = 0;

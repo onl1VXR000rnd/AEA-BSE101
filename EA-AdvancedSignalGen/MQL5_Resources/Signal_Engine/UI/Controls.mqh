@@ -10,7 +10,7 @@
 class CUiControls
   {
 private:
-   static void             ApplyCommon(const int chart_id, const string name)
+   static void             ApplyCommon(const long chart_id, const string name)
      {
       ObjectSetInteger(chart_id, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
       ObjectSetInteger(chart_id, name, OBJPROP_BACK, false);
@@ -21,12 +21,12 @@ private:
      }
 
 public:
-   static bool             Exists(const int chart_id, const string name)
+   static bool             Exists(const long chart_id, const string name)
      {
       return (ObjectFind(chart_id, name) >= 0);
      }
 
-   static bool             CreateRect(const int chart_id, const string name, const int x, const int y,
+   static bool             CreateRect(const long chart_id, const string name, const int x, const int y,
                                       const int width, const int height, const color background,
                                       const color border)
      {
@@ -47,7 +47,7 @@ public:
       return true;
      }
 
-   static bool             CreateLabel(const int chart_id, const string name, const int x, const int y,
+   static bool             CreateLabel(const long chart_id, const string name, const int x, const int y,
                                        const string text, const color text_color, const int font_size,
                                        const string font_name)
      {
@@ -68,7 +68,7 @@ public:
       return true;
      }
 
-   static bool             CreateButton(const int chart_id, const string name, const int x, const int y,
+   static bool             CreateButton(const long chart_id, const string name, const int x, const int y,
                                         const int width, const int height, const string text,
                                         const color background, const color text_color,
                                         const color border_color, const int font_size,
@@ -96,7 +96,7 @@ public:
       return true;
      }
 
-   static bool             CreateEdit(const int chart_id, const string name, const int x, const int y,
+   static bool             CreateEdit(const long chart_id, const string name, const int x, const int y,
                                       const int width, const int height, const string text,
                                       const color background, const color text_color,
                                       const color border_color, const int font_size,
@@ -124,7 +124,7 @@ public:
       return true;
      }
 
-   static void             SetButtonLook(const int chart_id, const string name, const color background,
+   static void             SetButtonLook(const long chart_id, const string name, const color background,
                                          const color text_color, const color border_color)
      {
       if(!Exists(chart_id, name))
@@ -135,7 +135,7 @@ public:
       ObjectSetInteger(chart_id, name, OBJPROP_STATE, false);
      }
 
-   static void             SetLabel(const int chart_id, const string name, const string text,
+   static void             SetLabel(const long chart_id, const string name, const string text,
                                     const color text_color)
      {
       if(!Exists(chart_id, name))
@@ -144,14 +144,14 @@ public:
       ObjectSetInteger(chart_id, name, OBJPROP_COLOR, text_color);
      }
 
-   static void             SetLabelText(const int chart_id, const string name, const string text)
+   static void             SetLabelText(const long chart_id, const string name, const string text)
      {
       if(!Exists(chart_id, name))
          return;
       ObjectSetString(chart_id, name, OBJPROP_TEXT, text);
      }
 
-   static void             SetButtonText(const int chart_id, const string name, const string text)
+   static void             SetButtonText(const long chart_id, const string name, const string text)
      {
       if(!Exists(chart_id, name))
          return;
@@ -159,27 +159,27 @@ public:
       ObjectSetString(chart_id, name, OBJPROP_TOOLTIP, text);
      }
 
-   static string           GetText(const int chart_id, const string name)
+   static string           GetText(const long chart_id, const string name)
      {
       if(!Exists(chart_id, name))
          return "";
       return ObjectGetString(chart_id, name, OBJPROP_TEXT);
      }
 
-   static void             ResetButtonState(const int chart_id, const string name)
+   static void             ResetButtonState(const long chart_id, const string name)
      {
       if(Exists(chart_id, name))
          ObjectSetInteger(chart_id, name, OBJPROP_STATE, false);
      }
 
-   static void             SetBorder(const int chart_id, const string name, const color border_color)
+   static void             SetBorder(const long chart_id, const string name, const color border_color)
      {
       if(!Exists(chart_id, name))
          return;
       ObjectSetInteger(chart_id, name, OBJPROP_BORDER_COLOR, border_color);
      }
 
-   static void             DeleteAll(const int chart_id, const string prefix)
+   static void             DeleteAll(const long chart_id, const string prefix)
      {
       ObjectsDeleteAll(chart_id, prefix, 0, -1);
      }

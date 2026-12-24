@@ -408,7 +408,10 @@ public:
 
       m_hud_enabled = (!m_tester || m_visual);
       if(m_hud_enabled)
-         m_hud.Init((int)ChartID(), GetPointer(this), m_state, GetPointer(m_logger));
+        {
+         if(!m_hud.Init(ChartID(), GetPointer(this), m_state, GetPointer(m_logger)))
+            m_logger.Error("HUD initialization failed; panel will not be displayed");
+        }
 
       m_logger.Info(ASG_PROGRAM_NAME + " " + ASG_VERSION + " initialized on " + _Symbol + " " +
                     CHudTabs::TimeframeText(_Period) + ", profile " +

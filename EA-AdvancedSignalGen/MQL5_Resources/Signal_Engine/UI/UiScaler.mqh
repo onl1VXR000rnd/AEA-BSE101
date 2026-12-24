@@ -10,7 +10,7 @@
 class CUiScaler
   {
 private:
-   int                     m_chart_id;
+   long                    m_chart_id;
    int                     m_zoom_index;
    double                  m_dpi;
 
@@ -22,7 +22,7 @@ public:
       m_dpi = 96.0;
      }
 
-   void                    Init(const int chart_id, const int zoom_index)
+   void                    Init(const long chart_id, const int zoom_index)
      {
       m_chart_id = chart_id;
       m_zoom_index = ClampIndex(zoom_index);
